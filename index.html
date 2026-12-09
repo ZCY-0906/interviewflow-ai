@@ -115,6 +115,25 @@
       margin-bottom: 12px;
       background: #fafafa;
     }
+    .week-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .week-tab {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 6px;
+      border: 1px solid #d1d5db;
+      background: #fff;
+      color: #374151;
+      cursor: pointer;
+    }
+    .week-tab.active {
+      background: #2563eb;
+      color: #fff;
+      border-color: #2563eb;
+    }
     .timeline-header {
       display: flex;
       justify-content: space-between;
@@ -174,6 +193,7 @@
       padding: 10px;
       border-radius: 8px;
       font-size: 13px;
+      line-height: 1.6;
     }
     .match-box {
       background: #ecfdf5;
@@ -182,6 +202,7 @@
       padding: 10px;
       border-radius: 8px;
       font-size: 13px;
+      line-height: 1.6;
     }
   </style>
 </head>
@@ -197,13 +218,13 @@
         <span>💬 候选人视角（模拟沟通窗口）</span>
       </div>
       <div class="chat-list" id="chatList">
-        <div class="msg msg-system">你好！请问哪天、什么时段方便安排 45 分钟面试？（公司规则 11:00 前不约，午饭 12–13 点、晚饭 18–19 点自动避开）</div>
+        <div class="msg msg-system">您好！请问近期哪天、什么时段方便安排 45 分钟面试？如有时间偏好也请一并告知。</div>
       </div>
 
       <div class="quick-btns">
-        <button class="quick-btn" onclick="fillAndSend('周二下午2点到3点有空，其他时间不行')">测试：14-15点冲突</button>
-        <button class="quick-btn" onclick="fillAndSend('我早上10点有空')">测试：11点前禁约</button>
-        <button class="quick-btn" onclick="fillAndSend('我下下周才有时间')">测试：下下周边界</button>
+        <button class="quick-btn" onclick="fillAndSend('周二下午2点到3点有空，其他时间不行')">测试1：14-15点冲突</button>
+        <button class="quick-btn" onclick="fillAndSend('我早上10点有空')">测试2：10点无匹配</button>
+        <button class="quick-btn" onclick="fillAndSend('我下下周才有时间')">测试3：下下周排期</button>
       </div>
 
       <div class="input-row">
@@ -222,11 +243,18 @@
       </div>
 
       <div class="card">
+        <!-- 新增：本周 / 下周 / 下下周 独立切换页签 -->
+        <div class="week-tabs">
+          <button class="week-tab active" data-week="本周二" onclick="switchWeek('本周二')">本周二</button>
+          <button class="week-tab" data-week="下周二" onclick="switchWeek('下周二')">下周二</button>
+          <button class="week-tab" data-week="下下周二" onclick="switchWeek('下下周二')">下下周二</button>
+        </div>
+
         <div class="timeline-header">
           <span><strong>面试官：张工</strong>（<span id="weekLabel">本周二</span> <span id="windowText">11:00–18:00</span>）</span>
           <div class="legend">
             <span><i class="dot" style="background:#fff;border:1px solid #d1d5db;"></i>空闲</span>
-            <span><i class="dot" style="background:#d1d5db;"></i>已占用/禁约/用餐</span>
+            <span><i class="dot" style="background:#d1d5db;"></i>已占用</span>
             <span><i class="dot" style="background:#fff;border:2px solid #f59e0b;"></i>偏好</span>
           </div>
         </div>
@@ -235,7 +263,7 @@
       </div>
 
       <div class="card" id="matchResult">
-        <div style="font-size: 14px; color: #6b7280;">切换“实习生/社招”或发送候选人时间后自动计算可用交集...</div>
+        <div style="font-size: 14px; color: #6b7280;">切换周次、候选人类型或发送候选人回复后自动计算可用交集...</div>
       </div>
 
       <button class="primary-btn" id="confirmBtn" disabled>确认锁定日程（HR 终审）</button>
@@ -251,6 +279,8 @@
     const statusBadge = document.getElementById("statusBadge");
     const candidateTypeSelect = document.getElementById("candidateType");
 
+    let currentWeek = "本周二";
+
     function toMins(t) {
       const [h, m] = t.split(":").map(Number);
       return h * 60 + m;
@@ -261,16 +291,35 @@
       return `${h}:${m}`;
     }
 
-    // 统一规则：11:00 前禁约；12:00-13:00 午饭忙碌；14:00-15:00 忙碌；18:00-19:00 晚饭忙碌
-    // 实习生上限 18:00，社招上限 21:00
-    function getSlotsByType(type) {
+    // 切换周次并同步高亮对应页签
+    function switchWeek(weekName) {
+      currentWeek = weekName;
+      document.getElementById("weekLabel").textContent = weekName;
+      document.querySelectorAll(".week-tab").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.week === weekName);
+      });
+      renderTimeline();
+    }
+
+    // 不同周次下的面试官日程（本周二 14-15 有会；下周二、下下周二下午更宽松）
+    function getSlotsByTypeAndWeek(type, week) {
+      const afternoonBusy = week === "本周二"
+        ? [
+            { label: "空闲", start: "13:00", end: "14:00", kind: "free", isPref: false },
+            { label: "忙碌", start: "14:00", end: "15:00", kind: "busy", isPref: false },
+            { label: "★ 偏好", start: "15:00", end: "18:00", kind: "pref", isPref: true }
+          ]
+        : [
+            { label: "空闲", start: "13:00", end: "15:00", kind: "free", isPref: false },
+            { label: "★ 偏好", start: "15:00", end: "18:00", kind: "pref", isPref: true }
+          ];
+
       const base = [
         { label: "空闲", start: "11:00", end: "12:00", kind: "free", isPref: false },
         { label: "午休", start: "12:00", end: "13:00", kind: "busy", isPref: false },
-        { label: "空闲", start: "13:00", end: "14:00", kind: "free", isPref: false },
-        { label: "忙碌", start: "14:00", end: "15:00", kind: "busy", isPref: false },
-        { label: "★ 偏好", start: "15:00", end: "18:00", kind: "pref", isPref: true }
+        ...afternoonBusy
       ];
+
       if (type === "social") {
         base.push({ label: "晚饭", start: "18:00", end: "19:00", kind: "busy", isPref: false });
         base.push({ label: "空闲", start: "19:00", end: "21:00", kind: "free", isPref: false });
@@ -280,7 +329,7 @@
 
     function renderTimeline() {
       const type = candidateTypeSelect.value;
-      const slots = getSlotsByType(type);
+      const slots = getSlotsByTypeAndWeek(type, currentWeek);
       document.getElementById("windowText").textContent = type === "intern" ? "11:00–18:00" : "11:00–21:00";
 
       const bar = document.getElementById("timelineBar");
@@ -293,6 +342,7 @@
         const div = document.createElement("div");
         div.className = s.kind === "busy" ? "slot-busy" : (s.kind === "pref" ? "slot-pref" : "slot-free");
         div.style.flex = hours;
+        // HR 内部可见“午休/晚饭”，但对外话术绝不暴露
         div.title = `${s.start}–${s.end} ${s.label}`;
         div.textContent = s.label;
         bar.appendChild(div);
@@ -326,25 +376,31 @@
       if (!text) return;
       appendMsg(text, "candidate");
       msgInput.value = "";
+      confirmBtn.textContent = "确认锁定日程（HR 终审）";
 
+      // 1. 每次新消息先根据语义对齐周次，避免状态残留
       if (text.includes("下下周")) {
-        document.getElementById("weekLabel").textContent = "下下周";
-        statusBadge.innerHTML = '当前状态：<strong style="color:#d97706;">超出当前排期窗口</strong>';
-        matchResult.innerHTML = `<div class="alert-box"><strong>⏳ 超出默认窗口：</strong>“下下周”暂未开放排期，建议 HR 确认是否可提前或顺延。</div>`;
-        confirmBtn.disabled = true;
-        appendMsg("收到，已记录您“下下周”才有空的偏好，HR 会与您确认后续安排。", "system");
-        return;
+        switchWeek("下下周二");
+      } else if (text.includes("下周")) {
+        switchWeek("下周二");
+      } else {
+        switchWeek("本周二");
       }
 
+      // 2. 早上 11 点前：对外仅返回“没有匹配时间”，对内提示 HR 扩大/调整时间范围
       if (text.includes("10点") || text.includes("9点") || text.includes("早上")) {
-        statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">命中禁约规则（11:00 前不约）</strong>';
-        matchResult.innerHTML = `<div class="alert-box"><strong>⛔ 规则拦截：</strong>公司规定 11:00 前不安排面试，请引导候选人选择 11:00 之后的时段。</div>`;
+        statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间（待 HR 扩大范围）</strong>';
+        matchResult.innerHTML = `
+          <div class="alert-box">
+            <strong>⚠️ 无匹配时间（对内原因：早于 11:00 可约起点）：</strong><br/>
+            已向候选人礼貌反馈无匹配时段，请 HR 引导候选人扩大时间范围（11:00 后）或切换至下周协调。
+          </div>`;
         confirmBtn.disabled = true;
-        appendMsg("不好意思，我们 11:00 之前暂不安排面试，请问 11:00 之后哪个时段方便？", "system");
+        appendMsg("您好，该时段暂无匹配时间，麻烦您再提供几个其他方便的时间段，我来为您协调。", "system");
         return;
       }
 
-      // 根据候选人输入确定想约的时间段（默认覆盖整个可约窗口）
+      // 3. 解析候选人可用区间
       const type = candidateTypeSelect.value;
       const maxEnd = type === "intern" ? "18:00" : "21:00";
       let candStart = toMins("11:00");
@@ -355,8 +411,7 @@
         candEnd = toMins("15:00");
       }
 
-      // 仅在非 busy 的时段里算交集（保证 14:00-15:00 忙碌、午休、晚饭不会误算成可约）
-      const freeSlots = getSlotsByType(type).filter(s => s.kind !== "busy");
+      const freeSlots = getSlotsByTypeAndWeek(type, currentWeek).filter(s => s.kind !== "busy");
       const duration = 45;
       let matches = [];
 
@@ -365,7 +420,7 @@
         const e = Math.min(toMins(slot.end), candEnd);
         if (e - s >= duration) {
           matches.push({
-            range: `本周二 ${toTimeStr(s)}–${toTimeStr(s + duration)}`,
+            range: `${currentWeek} ${toTimeStr(s)}–${toTimeStr(s + duration)}`,
             isPref: slot.isPref
           });
         }
@@ -375,19 +430,23 @@
 
       if (matches.length === 0) {
         statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间</strong>';
-        matchResult.innerHTML = `<div class="alert-box"><strong>⚠️ 无可用交集：</strong>该时段与面试官忙碌/用餐时段冲突（或不足 45 分钟）。</div>`;
+        matchResult.innerHTML = `
+          <div class="alert-box">
+            <strong>⚠️ 无可用交集：</strong>${currentWeek}该时段面试官已有安排（或不足 45 分钟），建议 HR 引导扩大时间范围。
+          </div>`;
         confirmBtn.disabled = true;
-        appendMsg("抱歉，该时段面试官已有安排或处于用餐时间，暂无满足 45 分钟的共同空闲。", "system");
+        // 对外话术严格脱敏，统一表述为“重要会议”
+        appendMsg("您好，该时段面试官已有重要会议安排，麻烦您再提供几个其他方便的时间段，我来为您重新匹配。", "system");
       } else {
         const best = matches[0];
         statusBadge.innerHTML = '当前状态：<strong style="color:#2563eb;">待 HR 确认</strong>';
         matchResult.innerHTML = `
           <div class="match-box">
             <strong>✅ 最佳推荐时段：</strong>${best.range} ${best.isPref ? "（★ 命中偏好）" : ""}<br/>
-            <span style="font-size:12px;">当前按【${type === "intern" ? "实习生 11:00–18:00" : "社招 11:00–21:00"}】规则计算，已避开忙碌与用餐。</span>
+            <span style="font-size:12px;">已按【${type === "intern" ? "实习生 11:00–18:00" : "社招 11:00–21:00"}】规则完成匹配。</span>
           </div>`;
         confirmBtn.disabled = false;
-        appendMsg(`已为您匹配到候选时段（${best.range}），等待 HR 最终确认。`, "system");
+        appendMsg(`您好，已为您协调到候选时段（${best.range}），我们确认后将第一时间为您发送正式面试邀请。`, "system");
       }
     }
 
@@ -395,7 +454,7 @@
       statusBadge.innerHTML = '当前状态：<strong style="color:#059669;">已确认（日程已锁定）</strong>';
       confirmBtn.disabled = true;
       confirmBtn.textContent = "已锁定日程 ✓";
-      appendMsg("HR 已确认并锁定面试日程！系统已同步日历邀请。", "system");
+      appendMsg("您好，面试时间已确认锁定，正式日程邀请已发送至您的邮箱/消息，请留意查收。", "system");
     });
 
     sendBtn.addEventListener("click", handleSend);
