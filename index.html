@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>InterviewFlow AI - 智能面试协调工作台</title>
   <style>
-    /* 1. 基础页面与双栏分屏样式 */
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -27,16 +26,16 @@
     .workspace {
       max-width: 1200px;
       margin: 0 auto;
-      display: flex; /* 左右并排的关键 */
+      display: flex;
       gap: 16px;
     }
     .panel {
-      flex: 1; /* 左右各占一半宽度 */
+      flex: 1;
       background: #fff;
       border-radius: 12px;
       border: 1px solid #e5e7eb;
       padding: 16px;
-      min-height: 520px;
+      min-height: 540px;
       display: flex;
       flex-direction: column;
     }
@@ -58,23 +57,29 @@
     .msg {
       padding: 10px 12px;
       border-radius: 10px;
-      max-width: 82%;
+      max-width: 84%;
       font-size: 14px;
       line-height: 1.5;
     }
-    .msg-candidate {
-      background: #eff6ff;
-      align-self: flex-end;
-      border: 1px solid #bfdbfe;
-    }
-    .msg-system {
-      background: #f3f4f6;
-      align-self: flex-start;
-    }
-    .input-row {
+    .msg-candidate { background: #eff6ff; align-self: flex-end; border: 1px solid #bfdbfe; }
+    .msg-system { background: #f3f4f6; align-self: flex-start; }
+    .quick-btns {
       display: flex;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
     }
+    .quick-btn {
+      background: #f3f4f6;
+      color: #374151;
+      border: 1px solid #d1d5db;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .quick-btn:hover { background: #e5e7eb; }
+    .input-row { display: flex; gap: 8px; }
     input {
       flex: 1;
       padding: 8px 12px;
@@ -82,8 +87,8 @@
       border-radius: 8px;
       font-size: 14px;
     }
-    button {
-      padding: 8px 14px;
+    .primary-btn {
+      padding: 9px 14px;
       border: none;
       border-radius: 8px;
       background: #2563eb;
@@ -91,22 +96,81 @@
       font-size: 14px;
       cursor: pointer;
     }
-    button:hover { background: #1d4ed8; }
+    .primary-btn:hover { background: #1d4ed8; }
+    .primary-btn:disabled { background: #9ca3af; cursor: not-allowed; }
     .card {
       border: 1px solid #e5e7eb;
       border-radius: 10px;
-      padding: 12px;
+      padding: 14px;
       margin-bottom: 12px;
       background: #fafafa;
     }
-    .pref-tag {
-      display: inline-block;
-      background: #fef3c7;
+    /* 可视化时间轴样式 */
+    .timeline-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+    .legend { display: flex; gap: 10px; font-size: 12px; color: #4b5563; }
+    .legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+    .timeline-bar {
+      display: flex;
+      height: 36px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #d1d5db;
+      font-size: 11px;
+    }
+    .slot-free {
+      background: #ffffff;
+      color: #374151;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-right: 1px solid #e5e7eb;
+    }
+    .slot-busy {
+      background: #d1d5db;
+      color: #4b5563;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-right: 1px solid #9ca3af;
+    }
+    .slot-pref {
+      background: #ffffff;
       color: #92400e;
-      font-size: 12px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      margin-left: 6px;
+      font-weight: 600;
+      box-shadow: inset 0 0 0 2px #f59e0b; /* 琥珀金边框高亮面试官偏好 */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .timeline-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #6b7280;
+      margin-top: 4px;
+    }
+    .alert-box {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .match-box {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #065f46;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 13px;
     }
   </style>
 </head>
@@ -123,38 +187,85 @@
       <div class="chat-list" id="chatList">
         <div class="msg msg-system">你好！请问这周哪几天、什么时段方便安排 45 分钟面试？如果有偏好或避开的时间也请告诉我。</div>
       </div>
+
+      <!-- 快捷测试样例（方便你验收 3 种边界场景） -->
+      <div class="quick-btns">
+        <button class="quick-btn" onclick="fillAndSend('我周二下午除2点到3点开会外都行，尽量晚一点')">测试1：排除+偏好</button>
+        <button class="quick-btn" onclick="fillAndSend('周二下午2点到3点有空，其他时间不行')">测试2：无交集冲突</button>
+        <button class="quick-btn" onclick="fillAndSend('这周全满，下周二下午4点半以后都可以')">测试3：扩大到下周</button>
+      </div>
+
       <div class="input-row">
-        <input id="msgInput" type="text" placeholder="输入候选人回复，例如：周二下午除2-3点外尽量晚一点" />
-        <button id="sendBtn">发送</button>
+        <input id="msgInput" type="text" placeholder="输入候选人回复..." />
+        <button class="primary-btn" id="sendBtn">发送</button>
       </div>
     </section>
 
     <!-- 右边：HR 协调工作台 -->
     <section class="panel">
       <div class="panel-title">🗓️ HR 视角（面试官日历与排期确认）</div>
+
+      <!-- 面试官可视化时间轴卡片 -->
       <div class="card">
-        <div><strong>面试官：张工</strong>（工作时间 09:00–18:30）</div>
-        <div style="margin-top: 6px; font-size: 13px; color: #4b5563;">
-          已占用：周二 14:00–15:00（仅看忙闲，隐藏会议详情）
+        <div class="timeline-header">
+          <span><strong>面试官：张工</strong>（<span id="weekLabel">本周二</span>忙闲时间轴）</span>
+          <div class="legend">
+            <span><i class="dot" style="background:#fff;border:1px solid #d1d5db;"></i>空闲</span>
+            <span><i class="dot" style="background:#d1d5db;"></i>已占用</span>
+            <span><i class="dot" style="background:#fff;border:2px solid #f59e0b;"></i>偏好时段</span>
+          </div>
         </div>
-        <div style="margin-top: 8px; font-size: 13px;">
-          偏好时段：<span class="pref-tag">★ 16:30–18:30 偏好</span>
+
+        <!-- 按小时比例切分的时间轴 -->
+        <div class="timeline-bar" id="timelineBar">
+          <div class="slot-free" style="flex: 5;" title="09:00-14:00 空闲">空闲</div>
+          <div class="slot-busy" style="flex: 1;" title="14:00-15:00 已占用（隐私已隐藏）">忙碌</div>
+          <div class="slot-free" style="flex: 1.5;" title="15:00-16:30 空闲">空闲</div>
+          <div class="slot-pref" style="flex: 2;" title="16:30-18:30 面试官偏好时段">★ 偏好</div>
+        </div>
+        <div class="timeline-ticks">
+          <span>09:00</span>
+          <span>14:00</span>
+          <span>15:00</span>
+          <span>16:30</span>
+          <span>18:30</span>
         </div>
       </div>
 
+      <!-- 匹配结果与异常处理区 -->
       <div class="card" id="matchResult">
         <div style="font-size: 14px; color: #6b7280;">等待候选人提交可用时间后自动计算交集与偏好匹配...</div>
       </div>
 
-      <button id="confirmBtn" disabled style="background: #9ca3af;">确认锁定日程（HR 终审）</button>
+      <button class="primary-btn" id="confirmBtn" disabled>确认锁定日程（HR 终审）</button>
     </section>
   </div>
 
   <script>
-    // 2. 简单交互占位：先让输入框能把消息发到左边聊天框
     const chatList = document.getElementById("chatList");
     const msgInput = document.getElementById("msgInput");
     const sendBtn = document.getElementById("sendBtn");
+    const matchResult = document.getElementById("matchResult");
+    const confirmBtn = document.getElementById("confirmBtn");
+    const statusBadge = document.getElementById("statusBadge");
+
+    // 1. 把 "HH:MM" 转成分钟数（尺子原理：方便比大小）
+    function toMins(t) {
+      const [h, m] = t.split(":").map(Number);
+      return h * 60 + m;
+    }
+    function toTimeStr(mins) {
+      const h = String(Math.floor(mins / 60)).padStart(2, "0");
+      const m = String(mins % 60).padStart(2, "0");
+      return `${h}:${m}`;
+    }
+
+    // 面试官空闲区间（扣除了 14:00-15:00 忙碌时段）
+    let interviewerFree = [
+      { start: toMins("09:00"), end: toMins("14:00"), isPref: false },
+      { start: toMins("15:00"), end: toMins("16:30"), isPref: false },
+      { start: toMins("16:30"), end: toMins("18:30"), isPref: true } // 偏好时段
+    ];
 
     function appendMsg(text, type) {
       const div = document.createElement("div");
@@ -164,13 +275,81 @@
       chatList.scrollTop = chatList.scrollHeight;
     }
 
-    sendBtn.addEventListener("click", () => {
+    function fillAndSend(text) {
+      msgInput.value = text;
+      handleSend();
+    }
+
+    // 2. 模拟语义解析 + 确定性交集计算
+    function handleSend() {
       const text = msgInput.value.trim();
       if (!text) return;
       appendMsg(text, "candidate");
       msgInput.value = "";
-      appendMsg("已收到你的时间信息，正在帮 HR 核对日历空闲与偏好...", "system");
+
+      // 解析候选人可用区间（演示核心规则）
+      let candRange = { start: toMins("15:00"), end: toMins("18:30"), preferLate: true, week: "本周二" };
+      if (text.includes("2点到3点有空") || text.includes("14:00")) {
+        candRange = { start: toMins("14:00"), end: toMins("15:00"), preferLate: false, week: "本周二" };
+      } else if (text.includes("下周")) {
+        candRange = { start: toMins("16:30"), end: toMins("18:30"), preferLate: false, week: "下周二" };
+        document.getElementById("weekLabel").textContent = "下周二";
+      }
+
+      // 计算交集（需要满足 >= 45 分钟）
+      const duration = 45;
+      let matches = [];
+      interviewerFree.forEach(slot => {
+        const s = Math.max(slot.start, candRange.start);
+        const e = Math.min(slot.end, candRange.end);
+        if (e - s >= duration) {
+          // 如果偏好晚一点，从末尾往前切 45 分钟；否则从开头往后切
+          const pickStart = candRange.preferLate ? e - duration : s;
+          matches.push({
+            range: `${candRange.week} ${toTimeStr(pickStart)}–${toTimeStr(pickStart + duration)}`,
+            isPref: slot.isPref
+          });
+        }
+      });
+
+      // 按偏好优先排序
+      matches.sort((a, b) => Number(b.isPref) - Number(a.isPref));
+
+      if (matches.length === 0) {
+        statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间（待扩范围）</strong>';
+        matchResult.innerHTML = `
+          <div class="alert-box">
+            <strong>⚠️ 无可用交集：</strong>候选人时段与面试官忙碌时段冲突（不足 45 分钟）。<br/>
+            <button class="quick-btn" style="margin-top:8px;" onclick="expandNextWeek()">一键扩大预约范围至下周</button>
+          </div>`;
+        confirmBtn.disabled = true;
+        appendMsg("抱歉，该时段面试官已有安排。已为您申请扩大预约范围至下周，请问下周二下午方便吗？", "system");
+      } else {
+        const best = matches[0];
+        statusBadge.innerHTML = '当前状态：<strong style="color:#2563eb;">待 HR 确认</strong>';
+        matchResult.innerHTML = `
+          <div class="match-box">
+            <strong>✅ 最佳推荐时段：</strong>${best.range} ${best.isPref ? "（★ 命中面试官偏好时段）" : ""}<br/>
+            <span style="font-size:12px;">备选时段共 ${matches.length} 个，已过滤不满足 45 分钟的碎片窗口。</span>
+          </div>`;
+        confirmBtn.disabled = false;
+        appendMsg(`已为您匹配到候选时段（${best.range}），正在等待 HR 最终确认并发送日程邀请。`, "system");
+      }
+    }
+
+    function expandNextWeek() {
+      document.getElementById("weekLabel").textContent = "下周二";
+      matchResult.innerHTML = `<div style="font-size:13px;color:#2563eb;">已切换至【下周二】日历视图，可点击左侧“测试3：扩大到下周”验证重新匹配。</div>`;
+    }
+
+    confirmBtn.addEventListener("click", () => {
+      statusBadge.innerHTML = '当前状态：<strong style="color:#059669;">已确认（日程已锁定）</strong>';
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "已锁定日程 ✓";
+      appendMsg("HR 已确认并锁定面试日程！系统已同步日历邀请。", "system");
     });
+
+    sendBtn.addEventListener("click", handleSend);
   </script>
 </body>
 </html>
