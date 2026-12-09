@@ -35,7 +35,7 @@
       border-radius: 12px;
       border: 1px solid #e5e7eb;
       padding: 16px;
-      min-height: 560px;
+      min-height: 590px;
       display: flex;
       flex-direction: column;
     }
@@ -48,9 +48,26 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .hr-status-pill {
+      font-size: 12px;
+      font-weight: 500;
+      background: #f3f4f6;
+      padding: 3px 10px;
+      border-radius: 999px;
+      color: #374151;
+    }
+    .controls-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 12px;
     }
     select {
-      padding: 4px 8px;
+      padding: 5px 8px;
       border-radius: 6px;
       border: 1px solid #d1d5db;
       font-size: 12px;
@@ -138,53 +155,84 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
       font-size: 13px;
       gap: 8px;
       flex-wrap: wrap;
     }
+    .round-badge {
+      background: #dbeafe;
+      color: #1e40af;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
     .legend { display: flex; gap: 10px; font-size: 12px; color: #4b5563; }
     .legend span { display: inline-flex; align-items: center; gap: 4px; }
     .dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+    .timeline-wrapper {
+      position: relative;
+      margin: 6px 10px 0;
+    }
     .timeline-bar {
-      display: flex;
-      height: 36px;
+      position: relative;
+      height: 38px;
       border-radius: 8px;
       overflow: hidden;
-      border: 1px solid #d1d5db;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+    }
+    .slot-block {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       font-size: 11px;
+      overflow: hidden;
+      white-space: nowrap;
     }
-    .slot-free {
-      background: #ffffff;
-      color: #374151;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-right: 1px solid #e5e7eb;
-    }
-    .slot-busy {
-      background: #d1d5db;
-      color: #4b5563;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-right: 1px solid #9ca3af;
-    }
+    .slot-free { background: #ffffff; color: #374151; }
+    .slot-busy { background: #d1d5db; color: #374151; }
     .slot-pref {
-      background: #ffffff;
+      background: #fffbeb;
       color: #92400e;
       font-weight: 600;
       box-shadow: inset 0 0 0 2px #f59e0b;
-      display: flex;
-      align-items: center;
-      justify-content: center;
     }
-    .timeline-ticks {
+    .grid-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(100, 116, 139, 0.35);
+      z-index: 3;
+      pointer-events: none;
+    }
+    .hour-ticks {
+      position: relative;
+      height: 22px;
+      margin-top: 2px;
+    }
+    .hour-tick {
+      position: absolute;
+      top: 0;
+      transform: translateX(-50%);
       display: flex;
-      justify-content: space-between;
+      flex-direction: column;
+      align-items: center;
       font-size: 11px;
       color: #6b7280;
-      margin-top: 4px;
+    }
+    .tick-line {
+      width: 1px;
+      height: 5px;
+      background: #64748b;
+      margin-bottom: 1px;
     }
     .alert-box {
       background: #fef2f2;
@@ -204,46 +252,62 @@
       font-size: 13px;
       line-height: 1.6;
     }
+    .parse-tag {
+      display: inline-block;
+      font-size: 11px;
+      background: #e0e7ff;
+      color: #3730a3;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-bottom: 6px;
+    }
   </style>
 </head>
 <body>
   <div class="topbar">
-    <div><strong>InterviewFlow AI</strong> · 候选人沟通 & HR 排期协同工作台</div>
-    <div id="statusBadge">当前状态：<strong>待候选人提交时间</strong></div>
+    <div><strong>InterviewFlow AI</strong> · 智能面试协调工作台</div>
+    <div style="font-size:12px; color:#6b7280;">左侧模拟候选人外部沟通（无状态权限） · 右侧为 HR 内部排期决策台</div>
   </div>
 
   <div class="workspace">
+    <!-- 左边：候选人纯沟通视角（不暴露内部状态标签） -->
     <section class="panel">
       <div class="panel-title">
-        <span>💬 候选人视角（模拟沟通窗口）</span>
+        <span>💬 候选人视角（外部沟通窗口）</span>
       </div>
       <div class="chat-list" id="chatList">
-        <div class="msg msg-system">您好！请问近期哪天、什么时段方便安排 45 分钟面试？如有时间偏好也请一并告知。</div>
+        <div class="msg msg-system" id="welcomeMsg"></div>
       </div>
 
       <div class="quick-btns">
-        <button class="quick-btn" onclick="fillAndSend('周二下午2点到3点有空，其他时间不行')">测试1：14-15点冲突</button>
-        <button class="quick-btn" onclick="fillAndSend('我早上10点有空')">测试2：10点无匹配</button>
-        <button class="quick-btn" onclick="fillAndSend('我下下周才有时间')">测试3：下下周排期</button>
+        <button class="quick-btn" onclick="fillAndSend('我周二下午12:30方便')">边界1：12:30（撞午休）</button>
+        <button class="quick-btn" onclick="fillAndSend('周二下午3点半到5点都可以')">边界2：15:30–17:00</button>
+        <button class="quick-btn" onclick="fillAndSend('看你们安排吧，我都可以')">边界3：模糊无时间</button>
       </div>
 
       <div class="input-row">
-        <input id="msgInput" type="text" placeholder="输入候选人回复..." />
+        <input id="msgInput" type="text" placeholder="随便输入任意时间试试，如：周二下午4点15方便..." />
         <button class="primary-btn" id="sendBtn">发送</button>
       </div>
     </section>
 
+    <!-- 右边：HR 内部视角（含状态机标签、轮次、面试官与时间轴） -->
     <section class="panel">
       <div class="panel-title">
-        <span>🗓️ HR 视角（日历与排期确认）</span>
-        <select id="candidateType" onchange="renderTimeline()">
-          <option value="intern">实习生（可约 11:00–18:00）</option>
-          <option value="social">社招（可约 11:00–21:00）</option>
+        <span>🗓️ HR 内部排期工作台</span>
+        <span class="hr-status-pill" id="statusBadge">当前状态：<strong>待候选人提交时间</strong></span>
+      </div>
+
+      <div class="controls-row">
+        <select id="candidateType" onchange="onTypeChange()">
+          <option value="intern">实习生（共2面 · 11:00–18:00）</option>
+          <option value="social">社招（共4面 · 11:00–21:00）</option>
         </select>
+        <select id="roundSelect" onchange="onRoundChange()"></select>
+        <select id="interviewerSelect" onchange="renderTimeline()"></select>
       </div>
 
       <div class="card">
-        <!-- 新增：本周 / 下周 / 下下周 独立切换页签 -->
         <div class="week-tabs">
           <button class="week-tab active" data-week="本周二" onclick="switchWeek('本周二')">本周二</button>
           <button class="week-tab" data-week="下周二" onclick="switchWeek('下周二')">下周二</button>
@@ -251,19 +315,26 @@
         </div>
 
         <div class="timeline-header">
-          <span><strong>面试官：张工</strong>（<span id="weekLabel">本周二</span> <span id="windowText">11:00–18:00</span>）</span>
+          <div>
+            <strong id="interviewerLabel">面试官：张工</strong>
+            <span class="round-badge" id="roundBadge">第 1 / 2 面</span>
+            <span style="color:#6b7280; margin-left:6px;">（<span id="weekLabel">本周二</span> <span id="windowText">11:00–18:00</span>）</span>
+          </div>
           <div class="legend">
             <span><i class="dot" style="background:#fff;border:1px solid #d1d5db;"></i>空闲</span>
             <span><i class="dot" style="background:#d1d5db;"></i>已占用</span>
             <span><i class="dot" style="background:#fff;border:2px solid #f59e0b;"></i>偏好</span>
           </div>
         </div>
-        <div class="timeline-bar" id="timelineBar"></div>
-        <div class="timeline-ticks" id="timelineTicks"></div>
+
+        <div class="timeline-wrapper">
+          <div class="timeline-bar" id="timelineBar"></div>
+          <div class="hour-ticks" id="hourTicks"></div>
+        </div>
       </div>
 
       <div class="card" id="matchResult">
-        <div style="font-size: 14px; color: #6b7280;">切换周次、候选人类型或发送候选人回复后自动计算可用交集...</div>
+        <div style="font-size: 14px; color: #6b7280;">支持解析任意自然语言时间点（如 12:30、3点半、16:00-17:30），未明确时间将触发追问兜底。</div>
       </div>
 
       <button class="primary-btn" id="confirmBtn" disabled>确认锁定日程（HR 终审）</button>
@@ -278,8 +349,40 @@
     const confirmBtn = document.getElementById("confirmBtn");
     const statusBadge = document.getElementById("statusBadge");
     const candidateTypeSelect = document.getElementById("candidateType");
+    const roundSelect = document.getElementById("roundSelect");
+    const interviewerSelect = document.getElementById("interviewerSelect");
 
     let currentWeek = "本周二";
+
+    const flowConfig = {
+      intern: {
+        totalRounds: 2,
+        maxHour: 18,
+        rounds: {
+          1: { defaultInterviewer: "张工（业务初面）", busyAfternoon: "14:00-15:00", prefRange: ["15:00", "17:30"] },
+          2: { defaultInterviewer: "林总监（终面）", busyAfternoon: "15:00-16:00", prefRange: ["16:00", "18:00"] }
+        }
+      },
+      social: {
+        totalRounds: 4,
+        maxHour: 21,
+        rounds: {
+          1: { defaultInterviewer: "张工（业务一面）", busyAfternoon: "14:00-15:00", prefRange: ["15:00", "17:00"] },
+          2: { defaultInterviewer: "陈经理（交叉二面）", busyAfternoon: "16:00-17:00", prefRange: ["17:00", "20:30"] },
+          3: { defaultInterviewer: "林总监（用人部门三面）", busyAfternoon: "15:00-16:00", prefRange: ["19:00", "21:00"] },
+          4: { defaultInterviewer: "周VP（高管终面）", busyAfternoon: "14:00-15:00", prefRange: ["19:30", "21:00"] }
+        }
+      }
+    };
+
+    const allInterviewers = [
+      "张工（业务初面）",
+      "张工（业务一面）",
+      "陈经理（交叉二面）",
+      "林总监（终面）",
+      "林总监（用人部门三面）",
+      "周VP（高管终面）"
+    ];
 
     function toMins(t) {
       const [h, m] = t.split(":").map(Number);
@@ -291,7 +394,42 @@
       return `${h}:${m}`;
     }
 
-    // 切换周次并同步高亮对应页签
+    function initInterviewerOptions() {
+      interviewerSelect.innerHTML = "";
+      allInterviewers.forEach(name => {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        interviewerSelect.appendChild(opt);
+      });
+    }
+
+    function onTypeChange() {
+      const type = candidateTypeSelect.value;
+      const cfg = flowConfig[type];
+      roundSelect.innerHTML = "";
+      for (let i = 1; i <= cfg.totalRounds; i++) {
+        const opt = document.createElement("option");
+        opt.value = i;
+        opt.textContent = `第 ${i} / ${cfg.totalRounds} 面`;
+        roundSelect.appendChild(opt);
+      }
+      roundSelect.value = "1";
+      onRoundChange();
+    }
+
+    function onRoundChange() {
+      const type = candidateTypeSelect.value;
+      const roundNum = Number(roundSelect.value);
+      const roundCfg = flowConfig[type].rounds[roundNum];
+      interviewerSelect.value = roundCfg.defaultInterviewer;
+
+      document.getElementById("welcomeMsg").textContent =
+        `您好！这是您的【第 ${roundNum} 轮面试】邀约，请问哪天、什么具体时段方便安排 45 分钟沟通？`;
+
+      renderTimeline();
+    }
+
     function switchWeek(weekName) {
       currentWeek = weekName;
       document.getElementById("weekLabel").textContent = weekName;
@@ -301,61 +439,165 @@
       renderTimeline();
     }
 
-    // 不同周次下的面试官日程（本周二 14-15 有会；下周二、下下周二下午更宽松）
-    function getSlotsByTypeAndWeek(type, week) {
-      const afternoonBusy = week === "本周二"
-        ? [
-            { label: "空闲", start: "13:00", end: "14:00", kind: "free", isPref: false },
-            { label: "忙碌", start: "14:00", end: "15:00", kind: "busy", isPref: false },
-            { label: "★ 偏好", start: "15:00", end: "18:00", kind: "pref", isPref: true }
-          ]
-        : [
-            { label: "空闲", start: "13:00", end: "15:00", kind: "free", isPref: false },
-            { label: "★ 偏好", start: "15:00", end: "18:00", kind: "pref", isPref: true }
-          ];
+    function getSlots() {
+      const type = candidateTypeSelect.value;
+      const roundNum = Number(roundSelect.value);
+      const cfg = flowConfig[type];
+      const roundCfg = cfg.rounds[roundNum];
 
-      const base = [
-        { label: "空闲", start: "11:00", end: "12:00", kind: "free", isPref: false },
-        { label: "午休", start: "12:00", end: "13:00", kind: "busy", isPref: false },
-        ...afternoonBusy
-      ];
+      const busyStart = currentWeek === "本周二" ? roundCfg.busyAfternoon.split("-")[0] : "14:00";
+      const busyEnd = currentWeek === "本周二" ? roundCfg.busyAfternoon.split("-")[1] : "15:00";
+      const [prefStart, prefEnd] = roundCfg.prefRange;
 
-      if (type === "social") {
-        base.push({ label: "晚饭", start: "18:00", end: "19:00", kind: "busy", isPref: false });
-        base.push({ label: "空闲", start: "19:00", end: "21:00", kind: "free", isPref: false });
+      const boundaries = [11, 12, 13, 14, 15, 16, 17, 18];
+      if (cfg.maxHour === 21) boundaries.push(19, 20, 21);
+
+      const bStart = toMins(busyStart);
+      const bEnd = toMins(busyEnd);
+      const pStart = toMins(prefStart);
+      const pEnd = toMins(prefEnd);
+
+      const rawSlots = [];
+      for (let i = 0; i < boundaries.length - 1; i++) {
+        const s = boundaries[i] * 60;
+        const e = boundaries[i + 1] * 60;
+        const isMeal = (boundaries[i] === 12) || (boundaries[i] === 18);
+        const overlapsBusy = Math.max(s, bStart) < Math.min(e, bEnd);
+        const isPref = !isMeal && !overlapsBusy && (Math.max(s, pStart) < Math.min(e, pEnd));
+
+        let kind = "free";
+        let label = "空闲";
+        if (isMeal || overlapsBusy) {
+          kind = "busy";
+          label = boundaries[i] === 12 ? "午休" : (boundaries[i] === 18 ? "晚饭" : "忙碌");
+        } else if (isPref) {
+          kind = "pref";
+          label = "★ 偏好";
+        }
+
+        rawSlots.push({ start: s, end: e, kind, label });
       }
-      return base;
+
+      const merged = [];
+      rawSlots.forEach(item => {
+        const prev = merged[merged.length - 1];
+        if (prev && prev.kind === item.kind && prev.label === item.label) {
+          prev.end = item.end;
+        } else {
+          merged.push({ ...item });
+        }
+      });
+      return merged;
     }
 
     function renderTimeline() {
       const type = candidateTypeSelect.value;
-      const slots = getSlotsByTypeAndWeek(type, currentWeek);
-      document.getElementById("windowText").textContent = type === "intern" ? "11:00–18:00" : "11:00–21:00";
+      const roundNum = Number(roundSelect.value);
+      const cfg = flowConfig[type];
+      const interviewer = interviewerSelect.value;
 
+      const startBase = 11 * 60;
+      const endBase = cfg.maxHour * 60;
+      const totalSpan = endBase - startBase;
+
+      document.getElementById("interviewerLabel").textContent = `面试官：${interviewer}`;
+      document.getElementById("roundBadge").textContent = `第 ${roundNum} / ${cfg.totalRounds} 面`;
+      document.getElementById("windowText").textContent = `11:00–${String(cfg.maxHour).padStart(2, "0")}:00`;
+
+      const slots = getSlots();
       const bar = document.getElementById("timelineBar");
-      const ticks = document.getElementById("timelineTicks");
       bar.innerHTML = "";
-      ticks.innerHTML = "";
 
       slots.forEach(s => {
-        const hours = (toMins(s.end) - toMins(s.start)) / 60;
+        const leftPct = ((s.start - startBase) / totalSpan) * 100;
+        const widthPct = ((s.end - s.start) / totalSpan) * 100;
         const div = document.createElement("div");
-        div.className = s.kind === "busy" ? "slot-busy" : (s.kind === "pref" ? "slot-pref" : "slot-free");
-        div.style.flex = hours;
-        // HR 内部可见“午休/晚饭”，但对外话术绝不暴露
-        div.title = `${s.start}–${s.end} ${s.label}`;
-        div.textContent = s.label;
+        div.className = `slot-block ${s.kind === "busy" ? "slot-busy" : (s.kind === "pref" ? "slot-pref" : "slot-free")}`;
+        div.style.left = `${leftPct}%`;
+        div.style.width = `${widthPct}%`;
+        div.title = `${toTimeStr(s.start)}–${toTimeStr(s.end)} ${s.label}`;
+        div.textContent = (s.end - s.start) >= 50 ? s.label : "";
         bar.appendChild(div);
       });
 
-      const tickLabels = type === "intern"
-        ? ["11:00", "12:00", "14:00", "15:00", "18:00"]
-        : ["11:00", "13:00", "15:00", "18:00", "19:00", "21:00"];
-      tickLabels.forEach(t => {
-        const span = document.createElement("span");
-        span.textContent = t;
-        ticks.appendChild(span);
-      });
+      const ticksContainer = document.getElementById("hourTicks");
+      ticksContainer.innerHTML = "";
+      for (let h = 11; h <= cfg.maxHour; h++) {
+        const pct = ((h * 60 - startBase) / totalSpan) * 100;
+        if (h > 11 && h < cfg.maxHour) {
+          const gridLine = document.createElement("div");
+          gridLine.className = "grid-line";
+          gridLine.style.left = `${pct}%`;
+          bar.appendChild(gridLine);
+        }
+        const tick = document.createElement("div");
+        tick.className = "hour-tick";
+        tick.style.left = `${pct}%`;
+        const line = document.createElement("div");
+        line.className = "tick-line";
+        const label = document.createElement("span");
+        label.textContent = `${String(h).padStart(2, "0")}:00`;
+        tick.appendChild(line);
+        tick.appendChild(label);
+        ticksContainer.appendChild(tick);
+      }
+    }
+
+    // 真实自然语言时间解析器：支持任意数字时间点（如 12:30、3点半）与区间（如 15:30到17:00）
+    function parseNaturalTime(rawText) {
+      // 统一中文冒号与空格
+      const text = rawText.replace(/：/g, ":").replace(/\s+/g, "");
+      const isEvening = text.includes("晚上") || text.includes("晚");
+      const isAfternoon = text.includes("下午");
+      const isMorning = text.includes("早上") || text.includes("上午");
+
+      function normalizeHour(h) {
+        if ((isAfternoon || isEvening) && h >= 1 && h <= 11) return h + 12;
+        return h;
+      }
+
+      // 1. 匹配时间区间，如 "15:30到17:00"、"3点半到5点"、"2点-3点"
+      const rangeRegex = /(\d{1,2})(?::(\d{2})|点(半)?)?(?:到|至|-|~|—)(\d{1,2})(?::(\d{2})|点(半)?)?/;
+      const rangeMatch = text.match(rangeRegex);
+      if (rangeMatch) {
+        const h1 = normalizeHour(Number(rangeMatch[1]));
+        const m1 = rangeMatch[2] ? Number(rangeMatch[2]) : (rangeMatch[3] ? 30 : 0);
+        const h2 = normalizeHour(Number(rangeMatch[4]));
+        const m2 = rangeMatch[5] ? Number(rangeMatch[5]) : (rangeMatch[6] ? 30 : 0);
+        return {
+          recognized: true,
+          start: h1 * 60 + m1,
+          end: h2 * 60 + m2,
+          desc: `${toTimeStr(h1 * 60 + m1)}–${toTimeStr(h2 * 60 + m2)}`
+        };
+      }
+
+      // 2. 匹配单个时间点，如 "12:30方便"、"下午4点15"、"3点半"
+      const pointRegex = /(\d{1,2})(?::(\d{2})|点(半|\d{1,2})?)/;
+      const pointMatch = text.match(pointRegex);
+      if (pointMatch) {
+        const h = normalizeHour(Number(pointMatch[1]));
+        let m = 0;
+        if (pointMatch[2]) m = Number(pointMatch[2]);
+        else if (pointMatch[3] === "半") m = 30;
+        else if (pointMatch[3]) m = Number(pointMatch[3]);
+        const start = h * 60 + m;
+        // 单个时间点按“该时刻起可面试 45 分钟”校验
+        return {
+          recognized: true,
+          start,
+          end: start + 45,
+          desc: `${toTimeStr(start)} 起（需连续 45 分钟）`
+        };
+      }
+
+      // 3. 匹配泛时段词（上午/下午/晚上）
+      if (isMorning) return { recognized: true, start: toMins("09:00"), end: toMins("12:00"), desc: "上午时段（09:00–12:00）" };
+      if (isAfternoon) return { recognized: true, start: toMins("13:00"), end: toMins("18:00"), desc: "下午时段（13:00–18:00）" };
+      if (isEvening) return { recognized: true, start: toMins("19:00"), end: toMins("21:00"), desc: "晚间时段（19:00–21:00）" };
+
+      // 4. 未识别到任何时间信息 -> 触发低置信度拒识，绝不瞎猜全天有空
+      return { recognized: false };
     }
 
     function appendMsg(text, type) {
@@ -378,7 +620,6 @@
       msgInput.value = "";
       confirmBtn.textContent = "确认锁定日程（HR 终审）";
 
-      // 1. 每次新消息先根据语义对齐周次，避免状态残留
       if (text.includes("下下周")) {
         switchWeek("下下周二");
       } else if (text.includes("下周")) {
@@ -387,41 +628,51 @@
         switchWeek("本周二");
       }
 
-      // 2. 早上 11 点前：对外仅返回“没有匹配时间”，对内提示 HR 扩大/调整时间范围
-      if (text.includes("10点") || text.includes("9点") || text.includes("早上")) {
-        statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间（待 HR 扩大范围）</strong>';
+      const parsed = parseNaturalTime(text);
+
+      // 兜底 1：完全没说具体时间 -> 低置信度拒识追问
+      if (!parsed.recognized) {
+        statusBadge.innerHTML = '当前状态：<strong style="color:#d97706;">待补充具体时间（低置信度兜底）</strong>';
         matchResult.innerHTML = `
           <div class="alert-box">
+            <div class="parse-tag">解析结果：未提取到明确日期/时间区间</div><br/>
+            <strong>🤔 触发模糊拒识兜底：</strong>候选人回复未包含可用时间，系统已自动追问具体时间段，避免误排。
+          </div>`;
+        confirmBtn.disabled = true;
+        appendMsg("您好，麻烦您提供一下具体方便的日子和起止时间（例如“周二下午3点到5点”），我来为您精准核对。", "system");
+        return;
+      }
+
+      // 兜底 2：早于 11:00 禁约规则
+      if (parsed.end <= toMins("11:00") || parsed.start < toMins("11:00") && parsed.end - toMins("11:00") < 45) {
+        statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间（早于 11:00 规则）</strong>';
+        matchResult.innerHTML = `
+          <div class="alert-box">
+            <div class="parse-tag">识别时段：${currentWeek} ${parsed.desc}</div><br/>
             <strong>⚠️ 无匹配时间（对内原因：早于 11:00 可约起点）：</strong><br/>
-            已向候选人礼貌反馈无匹配时段，请 HR 引导候选人扩大时间范围（11:00 后）或切换至下周协调。
+            已向候选人礼貌反馈无匹配时段，请 HR 引导候选人提供 11:00 之后的时段。
           </div>`;
         confirmBtn.disabled = true;
         appendMsg("您好，该时段暂无匹配时间，麻烦您再提供几个其他方便的时间段，我来为您协调。", "system");
         return;
       }
 
-      // 3. 解析候选人可用区间
       const type = candidateTypeSelect.value;
-      const maxEnd = type === "intern" ? "18:00" : "21:00";
-      let candStart = toMins("11:00");
-      let candEnd = toMins(maxEnd);
+      const roundNum = Number(roundSelect.value);
+      const totalRounds = flowConfig[type].totalRounds;
+      const interviewer = interviewerSelect.value;
 
-      if (text.includes("2点到3点") || text.includes("14:00")) {
-        candStart = toMins("14:00");
-        candEnd = toMins("15:00");
-      }
-
-      const freeSlots = getSlotsByTypeAndWeek(type, currentWeek).filter(s => s.kind !== "busy");
+      const freeSlots = getSlots().filter(s => s.kind !== "busy");
       const duration = 45;
       let matches = [];
 
       freeSlots.forEach(slot => {
-        const s = Math.max(toMins(slot.start), candStart);
-        const e = Math.min(toMins(slot.end), candEnd);
+        const s = Math.max(slot.start, parsed.start);
+        const e = Math.min(slot.end, parsed.end);
         if (e - s >= duration) {
           matches.push({
             range: `${currentWeek} ${toTimeStr(s)}–${toTimeStr(s + duration)}`,
-            isPref: slot.isPref
+            isPref: slot.kind === "pref"
           });
         }
       });
@@ -432,33 +683,37 @@
         statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间</strong>';
         matchResult.innerHTML = `
           <div class="alert-box">
-            <strong>⚠️ 无可用交集：</strong>${currentWeek}该时段面试官已有安排（或不足 45 分钟），建议 HR 引导扩大时间范围。
+            <div class="parse-tag">识别时段：${currentWeek} ${parsed.desc}</div><br/>
+            <strong>⚠️ 无可用交集：</strong>该时段与【${interviewer}】的忙碌/午休/晚饭时段冲突（或连续空闲不足 45 分钟），建议 HR 引导扩大时间范围。
           </div>`;
         confirmBtn.disabled = true;
-        // 对外话术严格脱敏，统一表述为“重要会议”
         appendMsg("您好，该时段面试官已有重要会议安排，麻烦您再提供几个其他方便的时间段，我来为您重新匹配。", "system");
       } else {
         const best = matches[0];
         statusBadge.innerHTML = '当前状态：<strong style="color:#2563eb;">待 HR 确认</strong>';
         matchResult.innerHTML = `
           <div class="match-box">
+            <div class="parse-tag">识别时段：${currentWeek} ${parsed.desc}</div><br/>
             <strong>✅ 最佳推荐时段：</strong>${best.range} ${best.isPref ? "（★ 命中偏好）" : ""}<br/>
-            <span style="font-size:12px;">已按【${type === "intern" ? "实习生 11:00–18:00" : "社招 11:00–21:00"}】规则完成匹配。</span>
+            <span style="font-size:12px;">轮次：第 ${roundNum}/${totalRounds} 面 · 面试官：${interviewer}</span>
           </div>`;
         confirmBtn.disabled = false;
-        appendMsg(`您好，已为您协调到候选时段（${best.range}），我们确认后将第一时间为您发送正式面试邀请。`, "system");
+        appendMsg(`您好，已为您协调【第 ${roundNum} 轮面试】候选时段（${best.range}），确认后将为您发送正式日程邀请。`, "system");
       }
     }
 
     confirmBtn.addEventListener("click", () => {
+      const roundNum = roundSelect.value;
       statusBadge.innerHTML = '当前状态：<strong style="color:#059669;">已确认（日程已锁定）</strong>';
       confirmBtn.disabled = true;
       confirmBtn.textContent = "已锁定日程 ✓";
-      appendMsg("您好，面试时间已确认锁定，正式日程邀请已发送至您的邮箱/消息，请留意查收。", "system");
+      appendMsg(`您好，【第 ${roundNum} 轮面试】时间已确认锁定，正式日程邀请已发送，请留意查收。`, "system");
     });
 
     sendBtn.addEventListener("click", handleSend);
-    renderTimeline();
+    msgInput.addEventListener("keydown", e => { if (e.key === "Enter") handleSend(); });
+    initInterviewerOptions();
+    onTypeChange();
   </script>
 </body>
 </html>
