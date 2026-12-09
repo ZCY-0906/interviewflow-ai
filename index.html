@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InterviewFlow AI - 智能面试协调工作台</title>
+  <style>
+    /* 1. 基础页面与双栏分屏样式 */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f4f6f9;
+      color: #1f2937;
+      padding: 20px;
+    }
+    .topbar {
+      max-width: 1200px;
+      margin: 0 auto 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #fff;
+      padding: 12px 20px;
+      border-radius: 10px;
+      border: 1px solid #e5e7eb;
+    }
+    .workspace {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex; /* 左右并排的关键 */
+      gap: 16px;
+    }
+    .panel {
+      flex: 1; /* 左右各占一半宽度 */
+      background: #fff;
+      border-radius: 12px;
+      border: 1px solid #e5e7eb;
+      padding: 16px;
+      min-height: 520px;
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-title {
+      font-size: 16px;
+      font-weight: 700;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #f0f2f5;
+      margin-bottom: 12px;
+    }
+    .chat-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .msg {
+      padding: 10px 12px;
+      border-radius: 10px;
+      max-width: 82%;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .msg-candidate {
+      background: #eff6ff;
+      align-self: flex-end;
+      border: 1px solid #bfdbfe;
+    }
+    .msg-system {
+      background: #f3f4f6;
+      align-self: flex-start;
+    }
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+    input {
+      flex: 1;
+      padding: 8px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    button {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    .card {
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+      background: #fafafa;
+    }
+    .pref-tag {
+      display: inline-block;
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div><strong>InterviewFlow AI</strong> · 候选人沟通 & HR 排期协同工作台</div>
+    <div id="statusBadge">当前状态：<strong>待候选人提交时间</strong></div>
+  </div>
+
+  <div class="workspace">
+    <!-- 左边：候选人聊天窗 -->
+    <section class="panel">
+      <div class="panel-title">💬 候选人视角（模拟沟通窗口）</div>
+      <div class="chat-list" id="chatList">
+        <div class="msg msg-system">你好！请问这周哪几天、什么时段方便安排 45 分钟面试？如果有偏好或避开的时间也请告诉我。</div>
+      </div>
+      <div class="input-row">
+        <input id="msgInput" type="text" placeholder="输入候选人回复，例如：周二下午除2-3点外尽量晚一点" />
+        <button id="sendBtn">发送</button>
+      </div>
+    </section>
+
+    <!-- 右边：HR 协调工作台 -->
+    <section class="panel">
+      <div class="panel-title">🗓️ HR 视角（面试官日历与排期确认）</div>
+      <div class="card">
+        <div><strong>面试官：张工</strong>（工作时间 09:00–18:30）</div>
+        <div style="margin-top: 6px; font-size: 13px; color: #4b5563;">
+          已占用：周二 14:00–15:00（仅看忙闲，隐藏会议详情）
+        </div>
+        <div style="margin-top: 8px; font-size: 13px;">
+          偏好时段：<span class="pref-tag">★ 16:30–18:30 偏好</span>
+        </div>
+      </div>
+
+      <div class="card" id="matchResult">
+        <div style="font-size: 14px; color: #6b7280;">等待候选人提交可用时间后自动计算交集与偏好匹配...</div>
+      </div>
+
+      <button id="confirmBtn" disabled style="background: #9ca3af;">确认锁定日程（HR 终审）</button>
+    </section>
+  </div>
+
+  <script>
+    // 2. 简单交互占位：先让输入框能把消息发到左边聊天框
+    const chatList = document.getElementById("chatList");
+    const msgInput = document.getElementById("msgInput");
+    const sendBtn = document.getElementById("sendBtn");
+
+    function appendMsg(text, type) {
+      const div = document.createElement("div");
+      div.className = "msg " + (type === "candidate" ? "msg-candidate" : "msg-system");
+      div.textContent = text;
+      chatList.appendChild(div);
+      chatList.scrollTop = chatList.scrollHeight;
+    }
+
+    sendBtn.addEventListener("click", () => {
+      const text = msgInput.value.trim();
+      if (!text) return;
+      appendMsg(text, "candidate");
+      msgInput.value = "";
+      appendMsg("已收到你的时间信息，正在帮 HR 核对日历空闲与偏好...", "system");
+    });
+  </script>
+</body>
+</html>
