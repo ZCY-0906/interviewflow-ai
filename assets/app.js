@@ -11,10 +11,36 @@ const auditCard = document.getElementById("auditCard");
 const auditTag = document.getElementById("auditTag");
 const auditBody = document.getElementById("auditBody");
 
+const engineModeSelect = document.getElementById("engineMode");
+const kimiKeyInput = document.getElementById("kimiKeyInput");
+const engineStatusTag = document.getElementById("engineStatusTag");
+
 const baseDate = new Date();
 const weekNames = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 let pendingMatch = null;
 const auditLogs = [];
+
+const savedKey = sessionStorage.getItem("kimi_api_key");
+if (savedKey) {
+  kimiKeyInput.value = savedKey;
+}
+
+function updateEngineBadge() {
+  if (engineModeSelect.value === "kimi") {
+    const hasKey = kimiKeyInput.value.trim().length > 0;
+    engineStatusTag.textContent = hasKey ? "当前：Kimi + 规则护栏已就绪" : "当前：待输入 Kimi Key（未填将降级）";
+    engineStatusTag.style.color = hasKey ? "#059669" : "#d97706";
+  } else {
+    engineStatusTag.textContent = "当前：纯规则基线模式";
+    engineStatusTag.style.color = "#475569";
+  }
+}
+
+engineModeSelect.addEventListener("change", updateEngineBadge);
+kimiKeyInput.addEventListener("input", function () {
+  sessionStorage.setItem("kimi_api_key", kimiKeyInput.value.trim());
+  updateEngineBadge();
+});
 
 function buildSevenDays() {
   const days = [];
@@ -89,13 +115,13 @@ function nowClock() {
 function renderAuditPanel(decisionText, reasons, isLocked) {
   auditCard.className = isLocked ? "audit-card audit-locked" : "audit-card";
   auditTag.textContent = isLocked ? "已终审锁定" : "辅助决策依据";
-  let itemsHtml = reasons.map(function(r) { return "<li>" + r + "</li>"; }).join("");
+  let itemsHtml = reasons.map(function (r) { return "<li>" + r + "</li>"; }).join("");
   let historyHtml = "";
   if (auditLogs.length > 0) {
     historyHtml =
       "<div style='margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;'>" +
       "<strong>已锁定审计流水（" + auditLogs.length + " 条）：</strong><ul class='audit-list'>" +
-      auditLogs.map(function(log) { return "<li>" + log + "</li>"; }).join("") +
+      auditLogs.map(function (log) { return "<li>" + log + "</li>"; }).join("") +
       "</ul></div>";
   }
   auditBody.innerHTML =
@@ -107,13 +133,13 @@ function renderAuditPanel(decisionText, reasons, isLocked) {
 function initDayTabs() {
   const container = document.getElementById("dayTabs");
   container.innerHTML = "";
-  sevenDays.forEach(function(d) {
+  sevenDays.forEach(function (d) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "week-tab" + (d.isWeekend ? " weekend" : "") + (d.index === currentDayIndex ? " active" : "");
     btn.dataset.dayIdx = d.index;
     btn.innerHTML = d.weekday + "<br/><span style='font-size:10px;opacity:0.85;'>" + d.dateStr + (d.isWeekend ? "·休" : "") + "</span>";
-    btn.addEventListener("click", function() { selectDay(d.index); });
+    btn.addEventListener("click", function () { selectDay(d.index); });
     container.appendChild(btn);
   });
 }
@@ -121,7 +147,7 @@ function initDayTabs() {
 function selectDay(idx) {
   currentDayIndex = idx;
   const allBtns = document.querySelectorAll("#dayTabs .week-tab");
-  allBtns.forEach(function(btn) {
+  allBtns.forEach(function (btn) {
     if (Number(btn.dataset.dayIdx) === idx) {
       btn.classList.add("active");
     } else {
@@ -133,7 +159,7 @@ function selectDay(idx) {
 
 function initInterviewerOptions() {
   interviewerSelect.innerHTML = "";
-  allInterviewers.forEach(function(name) {
+  allInterviewers.forEach(function (name) {
     const opt = document.createElement("option");
     opt.value = name;
     opt.textContent = name;
@@ -221,7 +247,7 @@ function getSlotsForDay(dayIdx) {
   }
 
   const merged = [];
-  rawSlots.forEach(function(item) {
+  rawSlots.forEach(function (item) {
     const prev = merged[merged.length - 1];
     if (prev && prev.kind === item.kind && prev.label === item.label) {
       prev.end = item.end;
@@ -252,7 +278,7 @@ function renderTimeline() {
   const bar = document.getElementById("timelineBar");
   bar.innerHTML = "";
 
-  slots.forEach(function(s) {
+  slots.forEach(function (s) {
     const leftPct = ((s.start - startBase) / totalSpan) * 100;
     const widthPct = ((s.end - s.start) / totalSpan) * 100;
     const div = document.createElement("div");
@@ -289,14 +315,14 @@ function renderTimeline() {
 
 function parseTargetDays(text) {
   if (text.indexOf("今天") !== -1) return [0];
-  if (text.indexOf("明天") !== -1) return [Math.min(1, 6)];
+  if (text.indexOf("明天") !== -1 || text.indexOf("明儿") !== -1) return [Math.min(1, 6)];
   if (text.indexOf("后天") !== -1) return [Math.min(2, 6)];
 
   const wkList = ["周日", "周天", "周一", "周二", "周三", "周四", "周五", "周六"];
   for (let i = 0; i < wkList.length; i++) {
     const kw = wkList[i];
     if (text.indexOf(kw) !== -1) {
-      const found = sevenDays.find(function(d) {
+      const found = sevenDays.find(function (d) {
         return d.fullLabel.indexOf(kw) === 0 || (kw === "周天" && d.weekday === "周日");
       });
       if (found) return [found.index];
@@ -311,11 +337,12 @@ function parseNaturalTime(rawText) {
   const isEvening = (text.indexOf("晚上") !== -1) || (text.indexOf("晚") !== -1);
   const isAfternoon = text.indexOf("下午") !== -1;
   const isMorning = (text.indexOf("早上") !== -1) || (text.indexOf("上午") !== -1);
-  const isAfterwards = (text.indexOf("以后") !== -1) || (text.indexOf("之后") !== -1) || (text.indexOf("往后") !== -1);
+  const isAfterwards = (text.indexOf("以后") !== -1) || (text.indexOf("之后") !== -1) || (text.indexOf("往后") !== -1) || (text.indexOf("后") !== -1);
   const isExclusion = (text.indexOf("除了") !== -1) || (text.indexOf("以外") !== -1) ||
                       (text.indexOf("不行") !== -1) || (text.indexOf("没空") !== -1) || (text.indexOf("有事") !== -1);
   const dayMinMins = toMins("11:00");
   const dayMaxMins = toMins(String(flowConfig[candidateTypeSelect.value].maxHour).padStart(2, "0") + ":00");
+  const targetDays = parseTargetDays(text);
 
   function normalizeHour(h) {
     if (isDawn) return h;
@@ -334,10 +361,11 @@ function parseNaturalTime(rawText) {
     }
     return {
       recognized: true,
+      targetDays: targetDays,
       ranges: ranges,
       desc: "排除 " + toTimeStr(exStart) + "–" + toTimeStr(exEnd) + " 后全天可约",
       isEarlyOnly: false,
-      ruleNote: "命中反向排除语义，剔除 " + toTimeStr(exStart) + "–" + toTimeStr(exEnd) + " 后保留其余可约窗口"
+      ruleNote: "[纯规则基线] 命中反向排除语义，剔除 " + toTimeStr(exStart) + "–" + toTimeStr(exEnd) + " 后保留其余可约窗口"
     };
   }
 
@@ -354,10 +382,11 @@ function parseNaturalTime(rawText) {
     const isEarlyOnly = end <= dayMinMins || (start < dayMinMins && end - dayMinMins < 45);
     return {
       recognized: true,
+      targetDays: targetDays,
       ranges: [{ start: start, end: end }],
       desc: toTimeStr(start) + "–" + toTimeStr(end),
       isEarlyOnly: isEarlyOnly,
-      ruleNote: isAfterwards ? "检测到“以后/之后/往后”，结束时间延伸至当日上限 " + toTimeStr(dayMaxMins) : "按明确起止区间 " + toTimeStr(start) + "–" + toTimeStr(end) + " 匹配"
+      ruleNote: "[纯规则基线] " + (isAfterwards ? "检测到延伸词，结束时间延伸至 " + toTimeStr(dayMaxMins) : "按起止区间 " + toTimeStr(start) + "–" + toTimeStr(end) + " 匹配")
     };
   }
 
@@ -374,34 +403,128 @@ function parseNaturalTime(rawText) {
     if (isAfterwards) {
       return {
         recognized: true,
+        targetDays: targetDays,
         ranges: [{ start: start, end: dayMaxMins }],
-        desc: toTimeStr(start) + "–" + toTimeStr(dayMaxMins) + "（“以后”延伸至当日上限）",
+        desc: toTimeStr(start) + "–" + toTimeStr(dayMaxMins) + "（延伸至当日上限）",
         isEarlyOnly: false,
-        ruleNote: "检测到“以后/之后/往后”，从 " + toTimeStr(start) + " 延伸至当日上限 " + toTimeStr(dayMaxMins)
+        ruleNote: "[纯规则基线] 检测到“以后/后”，从 " + toTimeStr(start) + " 延伸至当日上限 " + toTimeStr(dayMaxMins)
       };
     }
     const end = start + 45;
     const isEarlyOnly = end <= dayMinMins || (start < dayMinMins && end - dayMinMins < 45);
     return {
       recognized: true,
+      targetDays: targetDays,
       ranges: [{ start: start, end: end }],
       desc: toTimeStr(start) + " 起（需连续 45 分钟）",
       isEarlyOnly: isEarlyOnly,
-      ruleNote: "单时间点按连续 45 分钟时长校验（" + toTimeStr(start) + "–" + toTimeStr(end) + "）"
+      ruleNote: "[纯规则基线] 单时间点按连续 45 分钟校验（" + toTimeStr(start) + "–" + toTimeStr(end) + "）"
     };
   }
 
   if (isMorning) {
-    return { recognized: true, ranges: [{ start: toMins("09:00"), end: toMins("12:00") }], desc: "上午时段", isEarlyOnly: false, ruleNote: "识别为上午泛化时段，需结合 11:00 可约起点校验" };
+    return { recognized: true, targetDays: targetDays, ranges: [{ start: toMins("09:00"), end: toMins("12:00") }], desc: "上午时段", isEarlyOnly: false, ruleNote: "[纯规则基线] 识别为上午泛化时段" };
   }
   if (isAfternoon) {
-    return { recognized: true, ranges: [{ start: toMins("13:00"), end: dayMaxMins }], desc: "下午时段（13:00–" + toTimeStr(dayMaxMins) + "）", isEarlyOnly: false, ruleNote: "识别为下午泛化时段（13:00 至当日上限）" };
+    return { recognized: true, targetDays: targetDays, ranges: [{ start: toMins("13:00"), end: dayMaxMins }], desc: "下午时段（13:00–" + toTimeStr(dayMaxMins) + "）", isEarlyOnly: false, ruleNote: "[纯规则基线] 识别为下午泛化时段" };
   }
   if (isEvening) {
-    return { recognized: true, ranges: [{ start: toMins("19:00"), end: toMins("21:00") }], desc: "晚间时段", isEarlyOnly: false, ruleNote: "识别为晚间泛化时段（19:00–21:00）" };
+    return { recognized: true, targetDays: targetDays, ranges: [{ start: toMins("19:00"), end: toMins("21:00") }], desc: "晚间时段", isEarlyOnly: false, ruleNote: "[纯规则基线] 识别为晚间泛化时段" };
   }
 
-  return { recognized: false };
+  return { recognized: false, targetDays: targetDays };
+}
+
+async function parseWithKimi(apiKey, rawText) {
+  const maxHour = flowConfig[candidateTypeSelect.value].maxHour;
+  const calendarHint = sevenDays
+    .map(function (d) {
+      return "index=" + d.index + ": " + d.fullLabel + (d.isWeekend ? "（双休）" : "（工作日）");
+    })
+    .join("；");
+
+  const systemPrompt = [
+    "你是招聘排期助手的结构化时间槽抽取器。请严格只输出合法 JSON 对象，不要包含 Markdown 代码块或任何解释文字。",
+    "当前 7 天窗口映射：" + calendarHint + "。",
+    "当日业务可约时间范围：11:00（660分钟）至 " + maxHour + ":00（" + (maxHour * 60) + "分钟）。",
+    "输出 JSON Schema：",
+    "{",
+    '  "recognized": boolean,',
+    '  "target_day_indices": number[] | null,',
+    '  "mode": "include" | "exclude" | "afterwards" | "ambiguous",',
+    '  "ranges": [{"start_mins": number, "end_mins": number}],',
+    '  "desc": string,',
+    '  "rule_note": string',
+    "}",
+    "抽取规则：",
+    "1. start_mins 与 end_mins 统一为从 00:00 起算的分钟数（例如 13:00=780，15:30=930，18:00=1080）。",
+    "2. 若 candidate 未指定具体星期/日期，target_day_indices 设为 null；若提到多天（如周四或周五），填入对应的 index 数组。",
+    "3. 若出现“除了X点都可以”等反向排除语义，mode 设为 exclude，ranges 直接输出排除该时段后当日剩余的可约区间。",
+    "4. 职场口语消歧：“吃过午饭后”按 13:00 起算；无前缀的 1~7 点默认按下午 13:00~19:00 理解；明确说“早上9点”按 09:00（540）输出，交给下游规则拦截。",
+    "5. 若候选人完全没给时间（如“随时都行”、“下个月再说”），recognized 设为 false。"
+  ].join("\n");
+
+  const res = await fetch("https://api.moonshot.cn/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + apiKey
+    },
+    body: JSON.stringify({
+      model: "kimi-k3.1-pro",
+      temperature: 0.2,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: rawText }
+      ]
+    })
+  });
+
+  if (!res.ok) {
+    throw new Error("HTTP " + res.status);
+  }
+
+  const data = await res.json();
+  const content = data.choices && data.choices[0] && data.choices[0].message
+    ? data.choices[0].message.content
+    : "";
+  const cleaned = content.replace(/```json/gi, "").replace(/```/g, "").trim();
+  const obj = JSON.parse(cleaned);
+
+  if (typeof obj.recognized !== "boolean") {
+    throw new Error("缺少 recognized 字段");
+  }
+
+  const dayMinMins = 11 * 60;
+  const rawRanges = Array.isArray(obj.ranges) ? obj.ranges : [];
+  const validRanges = rawRanges
+    .filter(function (r) {
+      return typeof r.start_mins === "number" && typeof r.end_mins === "number" && r.end_mins > r.start_mins;
+    })
+    .map(function (r) {
+      return { start: r.start_mins, end: r.end_mins };
+    });
+
+  const validDays = Array.isArray(obj.target_day_indices)
+    ? obj.target_day_indices.filter(function (idx) { return Number.isInteger(idx) && idx >= 0 && idx <= 6; })
+    : null;
+
+  const isEarlyOnly =
+    obj.mode !== "exclude" &&
+    validRanges.length > 0 &&
+    validRanges.every(function (r) {
+      return r.end <= dayMinMins || (r.start < dayMinMins && r.end - dayMinMins < 45);
+    });
+
+  return {
+    recognized: obj.recognized,
+    targetDays: (validDays && validDays.length > 0) ? validDays : null,
+    ranges: validRanges,
+    desc: obj.desc || "Kimi 提取时段",
+    isEarlyOnly: isEarlyOnly,
+    ruleNote: "[Kimi 大模型抽取 + 规则护栏] " + (obj.rule_note || "已完成结构化时间槽解析")
+  };
 }
 
 function appendMsg(text, type) {
@@ -419,11 +542,11 @@ function fillAndSend(text) {
 
 function findMatchesOnDay(dayIdx, candRanges) {
   if (sevenDays[dayIdx].isWeekend) return [];
-  const freeSlots = getSlotsForDay(dayIdx).filter(function(s) { return s.kind !== "busy"; });
+  const freeSlots = getSlotsForDay(dayIdx).filter(function (s) { return s.kind !== "busy"; });
   const duration = 45;
   const matches = [];
-  candRanges.forEach(function(r) {
-    freeSlots.forEach(function(slot) {
+  candRanges.forEach(function (r) {
+    freeSlots.forEach(function (slot) {
       const s = Math.max(slot.start, r.start);
       const e = Math.min(slot.end, r.end);
       if (e - s >= duration) {
@@ -436,11 +559,11 @@ function findMatchesOnDay(dayIdx, candRanges) {
       }
     });
   });
-  matches.sort(function(a, b) { return Number(b.isPref) - Number(a.isPref); });
+  matches.sort(function (a, b) { return Number(b.isPref) - Number(a.isPref); });
   return matches;
 }
 
-function handleSend() {
+async function handleSend() {
   const text = msgInput.value.trim();
   if (!text) return;
   appendMsg(text, "candidate");
@@ -448,12 +571,36 @@ function handleSend() {
   pendingMatch = null;
   confirmBtn.textContent = "确认锁定日程（HR 终审）";
 
-  const targetDays = parseTargetDays(text);
+  let parsed = null;
+  const mode = engineModeSelect.value;
+  const apiKey = kimiKeyInput.value.trim();
+
+  if (mode === "kimi") {
+    if (!apiKey) {
+      parsed = parseNaturalTime(text);
+      parsed.ruleNote = "[未填 Kimi Key · 自动降级纯规则] " + parsed.ruleNote;
+    } else {
+      sendBtn.disabled = true;
+      sendBtn.textContent = "解析中...";
+      statusBadge.innerHTML = '当前状态：<strong style="color:#2563eb;">Kimi 语义解析中...</strong>';
+      try {
+        parsed = await parseWithKimi(apiKey, text);
+      } catch (err) {
+        parsed = parseNaturalTime(text);
+        parsed.ruleNote = "[Kimi 调用异常(" + err.message + ") · 自动降级纯规则] " + parsed.ruleNote;
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "发送";
+      }
+    }
+  } else {
+    parsed = parseNaturalTime(text);
+  }
+
+  const targetDays = parsed.targetDays;
   if (targetDays && targetDays.length === 1) {
     selectDay(targetDays[0]);
   }
-
-  const parsed = parseNaturalTime(text);
 
   if (!parsed.recognized) {
     statusBadge.innerHTML = '当前状态：<strong style="color:#d97706;">待补充具体时间</strong>';
@@ -462,135 +609,18 @@ function handleSend() {
       '<strong>🤔 触发模糊拒识兜底：</strong>请引导候选人提供一周内工作日的具体日期与时间。</div>';
     confirmBtn.disabled = true;
     renderAuditPanel("未生成可用档期（待补充时间）", [
-      "未从候选人回复中提取到日期或起止时间，触发低置信度拒识兜底",
+      parsed.ruleNote || "未从候选人回复中提取到有效时间槽，触发低置信度拒识兜底",
       "对外保持礼貌追问，禁用终审锁定按钮防止误排"
     ], false);
     appendMsg("您好，麻烦您提供一下这一周内工作日具体方便的日子和起止时间，我来为您核对。", "system");
     return;
   }
 
-  if (targetDays && targetDays.length === 1 && sevenDays[targetDays[0]].isWeekend) {
+  if (targetDays && targetDays.every(function (idx) { return sevenDays[idx].isWeekend; })) {
+    const wkLabel = targetDays.map(function (idx) { return sevenDays[idx].fullLabel; }).join("、");
     statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间（非工作日/双休）</strong>';
     matchResult.innerHTML =
-      '<div class="alert-box"><div class="parse-tag">识别时段：' + sevenDays[targetDays[0]].fullLabel + " " + parsed.desc + '</div><br/>' +
-      '<strong>⚠️ 无可用交集（对内原因：周六日双休不排期）：</strong>建议引导候选人改约工作日。</div>';
+      '<div class="alert-box"><div class="parse-tag">识别时段：' + wkLabel + " " + parsed.desc + '</div><br/>' +
+      '<strong>⚠️ 无可用交集（对内原因：周六日双休不排期）：</strong>确定性规则护栏已拦截双休排期。</div>';
     confirmBtn.disabled = true;
-    renderAuditPanel("拦截周六日双休排期", [
-      "目标日期 " + sevenDays[targetDays[0]].fullLabel + " 属于双休日，默认不排常规面试",
-      "对外话术脱敏为“暂无匹配时间”并引导改约工作日，对内标明双休原因"
-    ], false);
-    appendMsg("您好，该时段暂无匹配时间，麻烦您再提供几个工作日方便的时间段，我来为您协调。", "system");
-    return;
-  }
-
-  if (parsed.isEarlyOnly) {
-    statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间（早于 11:00 规则）</strong>';
-    matchResult.innerHTML =
-      '<div class="alert-box"><div class="parse-tag">识别时段：' + sevenDays[currentDayIndex].fullLabel + " " + parsed.desc + '</div><br/>' +
-      '<strong>⚠️ 无匹配时间（对内原因：早于 11:00 可约起点）：</strong>建议引导候选人提供 11:00 之后的时段。</div>';
-    confirmBtn.disabled = true;
-    renderAuditPanel("命中 11:00 前禁约规则", [
-      parsed.ruleNote,
-      "候选人可用时段未满足 11:00 之后连续 45 分钟，对外不暴露内部禁约规则"
-    ], false);
-    appendMsg("您好，该时段暂无匹配时间，麻烦您再提供几个其他方便的时间段，我来为您协调。", "system");
-    return;
-  }
-
-  const type = candidateTypeSelect.value;
-  const roundNum = Number(roundSelect.value);
-  const totalRounds = flowConfig[type].totalRounds;
-  const interviewer = interviewerSelect.value;
-
-  const searchDays = targetDays
-    ? targetDays
-    : [0, 1, 2, 3, 4, 5, 6].filter(function(idx) { return !sevenDays[idx].isWeekend; });
-
-  let allMatches = [];
-  for (let i = 0; i < searchDays.length; i++) {
-    const idx = searchDays[i];
-    const dayMatches = findMatchesOnDay(idx, parsed.ranges);
-    allMatches = allMatches.concat(dayMatches);
-  }
-  allMatches.sort(function(a, b) { return Number(b.isPref) - Number(a.isPref); });
-
-  if (allMatches.length === 0) {
-    statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间</strong>';
-    matchResult.innerHTML =
-      '<div class="alert-box"><div class="parse-tag">识别时段：' + sevenDays[currentDayIndex].fullLabel + " " + parsed.desc + '</div><br/>' +
-      '<strong>⚠️ 无可用交集：</strong>该时段与【' + interviewer + '】的忙碌/用餐时段冲突（或不足 45 分钟），建议 HR 引导扩大时间范围或改约其他工作日。</div>';
-    confirmBtn.disabled = true;
-    renderAuditPanel("无可用交集（冲突或时长不足 45 分钟）", [
-      parsed.ruleNote,
-      "与【" + interviewer + "】的忙碌/用餐时段或 7 天窗口规则无满足连续 45 分钟的交集",
-      "对外统一脱敏为“面试官已有重要会议安排”"
-    ], false);
-    appendMsg("您好，该时段面试官已有重要会议安排，麻烦您再提供几个其他方便的时间段，我来为您重新匹配。", "system");
-  } else {
-    const best = allMatches[0];
-    selectDay(best.dayIdx);
-    pendingMatch = {
-      range: best.range,
-      roundNum: roundNum,
-      totalRounds: totalRounds,
-      interviewer: interviewer,
-      isPref: best.isPref,
-      ruleNote: parsed.ruleNote
-    };
-    statusBadge.innerHTML = '当前状态：<strong style="color:#2563eb;">待 HR 确认</strong>';
-    matchResult.innerHTML =
-      '<div class="match-box"><div class="parse-tag">识别时段：' + best.dayLabel + " " + parsed.desc + '</div><br/>' +
-      '<strong>✅ 最佳推荐时段：</strong>' + best.range + (best.isPref ? "（★ 命中偏好）" : "") + '<br/>' +
-      '<span style="font-size:12px;">轮次：第 ' + roundNum + '/' + totalRounds + ' 面 · 面试官：' + interviewer + ' · 窗口：7 天内工作日</span></div>';
-    confirmBtn.disabled = false;
-    renderAuditPanel("推荐候选时段：" + best.range, [
-      parsed.ruleNote,
-      "满足连续 45 分钟时长与工作日排期规则，交集共 " + allMatches.length + " 组" + (best.isPref ? "，已优先命中面试官 ★ 偏好时段" : ""),
-      "待 HR 点击“确认锁定日程（HR 终审）”完成最终锁定"
-    ], false);
-    appendMsg("您好，已为您协调【第 " + roundNum + " 轮面试】候选时段（" + best.range + "），确认后将为您发送正式日程邀请。", "system");
-  }
-}
-
-confirmBtn.addEventListener("click", function() {
-  const roundNum = roundSelect.value;
-  const info = pendingMatch || {
-    range: sevenDays[currentDayIndex].fullLabel + " 当前选定档期",
-    roundNum: roundNum,
-    totalRounds: flowConfig[candidateTypeSelect.value].totalRounds,
-    interviewer: interviewerSelect.value,
-    isPref: false,
-    ruleNote: "按当前工作台配置锁定"
-  };
-  const logEntry = "[" + nowClock() + "] 第 " + info.roundNum + "/" + info.totalRounds + " 面 · " +
-    info.interviewer + " · " + info.range + (info.isPref ? "（★ 偏好）" : "");
-  auditLogs.unshift(logEntry);
-
-  statusBadge.innerHTML = '当前状态：<strong style="color:#059669;">已确认（日程已锁定）</strong>';
-  confirmBtn.disabled = true;
-  confirmBtn.textContent = "已锁定日程 ✓";
-  renderAuditPanel("已由 HR 终审锁定：" + info.range, [
-    info.ruleNote,
-    "面试官：" + info.interviewer + "（内部第 " + info.roundNum + "/" + info.totalRounds + " 面，对外仅同步第 " + info.roundNum + " 轮）"
-  ], true);
-  appendMsg("您好，【第 " + roundNum + " 轮面试】时间已确认锁定，正式日程邀请已发送，请留意查收。", "system");
-});
-
-document.getElementById("qBtn1").addEventListener("click", function() { fillAndSend("周四下午3点半以后可以"); });
-document.getElementById("qBtn2").addEventListener("click", function() { fillAndSend("未来几天下午4点以后都行"); });
-
-document.getElementById("bcBtn1").addEventListener("click", function() { fillAndSend("我下周二下午除了3到4点都可以"); });
-document.getElementById("bcBtn2").addEventListener("click", function() { fillAndSend("周六下午3点方便"); });
-document.getElementById("bcBtn3").addEventListener("click", function() { fillAndSend("下午5点可以"); });
-document.getElementById("bcBtn4").addEventListener("click", function() { fillAndSend("早上9点方便"); });
-
-sendBtn.addEventListener("click", handleSend);
-msgInput.addEventListener("keydown", function(e) { if (e.key === "Enter") handleSend(); });
-
-candidateTypeSelect.addEventListener("change", onTypeChange);
-roundSelect.addEventListener("change", onRoundChange);
-interviewerSelect.addEventListener("change", renderTimeline);
-
-initDayTabs();
-initInterviewerOptions();
-onTypeChange();
+    renderAuditPanel("规则护栏拦截周六日双休排期", [
