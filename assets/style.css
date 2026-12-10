@@ -52,6 +52,30 @@ body {
   border-radius: 999px;
   color: #374151;
 }
+.engine-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+.engine-bar input {
+  flex: 1;
+  min-width: 180px;
+  padding: 5px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+}
+.engine-status {
+  font-size: 11px;
+  color: #475569;
+  white-space: nowrap;
+}
 .controls-row {
   display: flex;
   gap: 8px;
@@ -115,7 +139,7 @@ select {
 }
 .badcase-btn:hover { background: #fef3c7; }
 .input-row { display: flex; gap: 8px; }
-input {
+.input-row input {
   flex: 1;
   padding: 8px 12px;
   border: 1px solid #d1d5db;
