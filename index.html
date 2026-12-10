@@ -21,10 +21,11 @@
         <div class="msg msg-system" id="welcomeMsg">你好！请问哪天、什么时段方便安排 45 分钟面试？</div>
       </div>
 
-      <div class="quick-group-label">常规场景快捷测试：</div>
+      <div class="quick-group-label">常规与多条件口语测试（对比规则 vs 大模型泛化）：</div>
       <div class="quick-btns">
         <button class="quick-btn" id="qBtn1">周四下午3点半以后可以</button>
-        <button class="quick-btn" id="qBtn2">未来几天下午4点以后都行</button>
+        <button class="quick-btn" id="qBtn2">周四下午3点后，或者周五全天都行</button>
+        <button class="quick-btn" id="qBtn3">明儿吃过午饭后方便</button>
       </div>
 
       <div class="quick-group-label">一键复现 Bad Case（边界与消歧验证）：</div>
@@ -36,7 +37,7 @@
       </div>
 
       <div class="input-row">
-        <input id="msgInput" type="text" placeholder="输入候选人回复，如：我下周二除了下午3到4点都可以..." />
+        <input id="msgInput" type="text" placeholder="输入候选人回复，如：周四下午3点后或周五全天都行..." />
         <button class="primary-btn" id="sendBtn">发送</button>
       </div>
     </section>
@@ -45,6 +46,15 @@
       <div class="panel-title">
         <span>🗓️ HR 内部排期工作台</span>
         <span class="hr-status-pill" id="statusBadge">当前状态：<strong>待候选人提交时间</strong></span>
+      </div>
+
+      <div class="engine-bar">
+        <select id="engineMode">
+          <option value="rule">纯规则基线引擎（Rule-Only）</option>
+          <option value="kimi">Kimi 大模型 + 规则校验（Hybrid）</option>
+        </select>
+        <input id="kimiKeyInput" type="password" placeholder="粘贴 Kimi API Key (sk-...)，仅存当前会话" />
+        <span class="engine-status" id="engineStatusTag">当前：纯规则模式</span>
       </div>
 
       <div class="controls-row">
@@ -79,7 +89,7 @@
       </div>
 
       <div class="card" id="matchResult">
-        <div style="font-size: 14px; color: #6b7280;">支持“除了X点都可以”排除语义、7 天窗口、双休过滤、3点半以后延伸与口语消歧。</div>
+        <div style="font-size: 14px; color: #6b7280;">支持切换“纯规则基线”与“Kimi 大模型 + 规则校验”，演示大模型槽位抽取与确定性规则护栏协同。</div>
       </div>
 
       <button class="primary-btn" id="confirmBtn" disabled>确认锁定日程（HR 终审）</button>
@@ -89,7 +99,7 @@
           <span>📋 排期决策依据与审计留痕</span>
           <span id="auditTag" style="font-weight:500;color:#64748b;">待匹配</span>
         </div>
-        <div id="auditBody">尚未产生候选匹配记录。发送候选人时间回复或点击左侧“一键复现 Bad Case”按钮查看判定依据。</div>
+        <div id="auditBody">尚未产生候选匹配记录。发送候选人时间回复或点击左侧快捷测试按钮查看判定依据。</div>
       </div>
     </section>
   </div>
