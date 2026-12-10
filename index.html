@@ -291,13 +291,13 @@
       </div>
 
       <div class="quick-btns">
-        <button class="quick-btn" id="qBtn1">测试：3点半以后</button>
+        <button class="quick-btn" id="qBtn1">测试：除了3到4点都可以</button>
         <button class="quick-btn" id="qBtn2">测试：周六双休拦截</button>
-        <button class="quick-btn" id="qBtn3">测试：工作日跨天寻档</button>
+        <button class="quick-btn" id="qBtn3">测试：3点半以后</button>
       </div>
 
       <div class="input-row">
-        <input id="msgInput" type="text" placeholder="输入候选人回复，如：周四下午3点半以后可以..." />
+        <input id="msgInput" type="text" placeholder="输入候选人回复，如：我下周二除了下午3到4点都可以..." />
         <button class="primary-btn" id="sendBtn">发送</button>
       </div>
     </section>
@@ -340,7 +340,7 @@
       </div>
 
       <div class="card" id="matchResult">
-        <div style="font-size: 14px; color: #6b7280;">支持邀约日起算 7 天窗口、双休自动过滤、3点半以后自动延伸与口语时间解析。</div>
+        <div style="font-size: 14px; color: #6b7280;">支持“除了X点都可以”排除语义、7 天窗口、双休过滤、3点半以后延伸与口语消歧。</div>
       </div>
 
       <button class="primary-btn" id="confirmBtn" disabled>确认锁定日程（HR 终审）</button>
@@ -628,6 +628,7 @@
       return null;
     }
 
+    // 返回 { recognized, ranges: [{start, end}], desc, isEarlyOnly }
     function parseNaturalTime(rawText) {
       const text = rawText.replace(/：/g, ":").replace(/\s+/g, "");
       const isDawn = text.indexOf("凌晨") !== -1;
@@ -635,6 +636,9 @@
       const isAfternoon = text.indexOf("下午") !== -1;
       const isMorning = (text.indexOf("早上") !== -1) || (text.indexOf("上午") !== -1);
       const isAfterwards = (text.indexOf("以后") !== -1) || (text.indexOf("之后") !== -1) || (text.indexOf("往后") !== -1);
+      const isExclusion = (text.indexOf("除了") !== -1) || (text.indexOf("以外") !== -1) ||
+                          (text.indexOf("不行") !== -1) || (text.indexOf("没空") !== -1) || (text.indexOf("有事") !== -1);
+      const dayMinMins = toMins("11:00");
       const dayMaxMins = toMins(String(flowConfig[candidateTypeSelect.value].maxHour).padStart(2, "0") + ":00");
 
       function normalizeHour(h) {
@@ -642,6 +646,22 @@
         if ((isAfternoon || isEvening) && h >= 1 && h <= 11) return h + 12;
         if ((!isMorning) && h >= 1 && h <= 7) return h + 12;
         return h;
+      }
+
+      function buildExclusionResult(exStart, exEnd) {
+        const ranges = [];
+        if (exStart > dayMinMins) {
+          ranges.push({ start: dayMinMins, end: Math.min(exStart, dayMaxMins) });
+        }
+        if (exEnd < dayMaxMins) {
+          ranges.push({ start: Math.max(exEnd, dayMinMins), end: dayMaxMins });
+        }
+        return {
+          recognized: true,
+          ranges: ranges,
+          desc: "排除 " + toTimeStr(exStart) + "–" + toTimeStr(exEnd) + " 后全天可约",
+          isEarlyOnly: false
+        };
       }
 
       const rangeRegex = /(\d{1,2})(?::(\d{2})|点(半)?)?(?:到|至|-|~|—)(\d{1,2})(?::(\d{2})|点(半)?)?/;
@@ -653,7 +673,14 @@
         const m2 = rangeMatch[5] ? Number(rangeMatch[5]) : (rangeMatch[6] ? 30 : 0);
         const start = h1 * 60 + m1;
         const end = isAfterwards ? dayMaxMins : (h2 * 60 + m2);
-        return { recognized: true, start: start, end: end, desc: toTimeStr(start) + "–" + toTimeStr(end) };
+        if (isExclusion) return buildExclusionResult(start, end);
+        const isEarlyOnly = end <= dayMinMins || (start < dayMinMins && end - dayMinMins < 45);
+        return {
+          recognized: true,
+          ranges: [{ start: start, end: end }],
+          desc: toTimeStr(start) + "–" + toTimeStr(end),
+          isEarlyOnly: isEarlyOnly
+        };
       }
 
       const pointRegex = /(\d{1,2})(?::(\d{2})|点(半|\d{1,2})?)/;
@@ -665,20 +692,34 @@
         else if (pointMatch[3] === "半") m = 30;
         else if (pointMatch[3]) m = Number(pointMatch[3]);
         const start = h * 60 + m;
+        if (isExclusion) return buildExclusionResult(start, start + 60);
         if (isAfterwards) {
           return {
             recognized: true,
-            start: start,
-            end: dayMaxMins,
-            desc: toTimeStr(start) + "–" + toTimeStr(dayMaxMins) + "（“以后”延伸至当日上限）"
+            ranges: [{ start: start, end: dayMaxMins }],
+            desc: toTimeStr(start) + "–" + toTimeStr(dayMaxMins) + "（“以后”延伸至当日上限）",
+            isEarlyOnly: false
           };
         }
-        return { recognized: true, start: start, end: start + 45, desc: toTimeStr(start) + " 起（需连续 45 分钟）" };
+        const end = start + 45;
+        const isEarlyOnly = end <= dayMinMins || (start < dayMinMins && end - dayMinMins < 45);
+        return {
+          recognized: true,
+          ranges: [{ start: start, end: end }],
+          desc: toTimeStr(start) + " 起（需连续 45 分钟）",
+          isEarlyOnly: isEarlyOnly
+        };
       }
 
-      if (isMorning) return { recognized: true, start: toMins("09:00"), end: toMins("12:00"), desc: "上午时段" };
-      if (isAfternoon) return { recognized: true, start: toMins("13:00"), end: dayMaxMins, desc: "下午时段（13:00–" + toTimeStr(dayMaxMins) + "）" };
-      if (isEvening) return { recognized: true, start: toMins("19:00"), end: toMins("21:00"), desc: "晚间时段" };
+      if (isMorning) {
+        return { recognized: true, ranges: [{ start: toMins("09:00"), end: toMins("12:00") }], desc: "上午时段", isEarlyOnly: false };
+      }
+      if (isAfternoon) {
+        return { recognized: true, ranges: [{ start: toMins("13:00"), end: dayMaxMins }], desc: "下午时段（13:00–" + toTimeStr(dayMaxMins) + "）", isEarlyOnly: false };
+      }
+      if (isEvening) {
+        return { recognized: true, ranges: [{ start: toMins("19:00"), end: toMins("21:00") }], desc: "晚间时段", isEarlyOnly: false };
+      }
 
       return { recognized: false };
     }
@@ -696,22 +737,24 @@
       handleSend();
     }
 
-    function findMatchesOnDay(dayIdx, candStart, candEnd) {
+    function findMatchesOnDay(dayIdx, candRanges) {
       if (sevenDays[dayIdx].isWeekend) return [];
       const freeSlots = getSlotsForDay(dayIdx).filter(function(s) { return s.kind !== "busy"; });
       const duration = 45;
       const matches = [];
-      freeSlots.forEach(function(slot) {
-        const s = Math.max(slot.start, candStart);
-        const e = Math.min(slot.end, candEnd);
-        if (e - s >= duration) {
-          matches.push({
-            dayIdx: dayIdx,
-            dayLabel: sevenDays[dayIdx].fullLabel,
-            range: sevenDays[dayIdx].fullLabel + " " + toTimeStr(s) + "–" + toTimeStr(s + duration),
-            isPref: slot.kind === "pref"
-          });
-        }
+      candRanges.forEach(function(r) {
+        freeSlots.forEach(function(slot) {
+          const s = Math.max(slot.start, r.start);
+          const e = Math.min(slot.end, r.end);
+          if (e - s >= duration) {
+            matches.push({
+              dayIdx: dayIdx,
+              dayLabel: sevenDays[dayIdx].fullLabel,
+              range: sevenDays[dayIdx].fullLabel + " " + toTimeStr(s) + "–" + toTimeStr(s + duration),
+              isPref: slot.kind === "pref"
+            });
+          }
+        });
       });
       matches.sort(function(a, b) { return Number(b.isPref) - Number(a.isPref); });
       return matches;
@@ -751,7 +794,7 @@
         return;
       }
 
-      if (parsed.end <= toMins("11:00") || (parsed.start < toMins("11:00") && parsed.end - toMins("11:00") < 45)) {
+      if (parsed.isEarlyOnly) {
         statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间（早于 11:00 规则）</strong>';
         matchResult.innerHTML =
           '<div class="alert-box"><div class="parse-tag">识别时段：' + sevenDays[currentDayIndex].fullLabel + " " + parsed.desc + '</div><br/>' +
@@ -773,7 +816,7 @@
       let allMatches = [];
       for (let i = 0; i < searchDays.length; i++) {
         const idx = searchDays[i];
-        const dayMatches = findMatchesOnDay(idx, parsed.start, parsed.end);
+        const dayMatches = findMatchesOnDay(idx, parsed.ranges);
         allMatches = allMatches.concat(dayMatches);
       }
       allMatches.sort(function(a, b) { return Number(b.isPref) - Number(a.isPref); });
@@ -806,9 +849,9 @@
       appendMsg("您好，【第 " + roundNum + " 轮面试】时间已确认锁定，正式日程邀请已发送，请留意查收。", "system");
     });
 
-    document.getElementById("qBtn1").addEventListener("click", function() { fillAndSend("周四下午3点半以后可以"); });
+    document.getElementById("qBtn1").addEventListener("click", function() { fillAndSend("我下周二除了下午3到4点都可以"); });
     document.getElementById("qBtn2").addEventListener("click", function() { fillAndSend("周六下午3点方便"); });
-    document.getElementById("qBtn3").addEventListener("click", function() { fillAndSend("未来几天下午4点以后都行"); });
+    document.getElementById("qBtn3").addEventListener("click", function() { fillAndSend("周四下午3点半以后可以"); });
 
     sendBtn.addEventListener("click", handleSend);
     msgInput.addEventListener("keydown", function(e) { if (e.key === "Enter") handleSend(); });
