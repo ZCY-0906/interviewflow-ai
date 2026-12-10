@@ -35,7 +35,7 @@
       border-radius: 12px;
       border: 1px solid #e5e7eb;
       padding: 16px;
-      min-height: 600px;
+      min-height: 620px;
       display: flex;
       flex-direction: column;
     }
@@ -90,6 +90,11 @@
     }
     .msg-candidate { background: #eff6ff; align-self: flex-end; border: 1px solid #bfdbfe; }
     .msg-system { background: #f3f4f6; align-self: flex-start; }
+    .quick-group-label {
+      font-size: 11px;
+      color: #6b7280;
+      margin-bottom: 5px;
+    }
     .quick-btns {
       display: flex;
       flex-wrap: wrap;
@@ -106,6 +111,16 @@
       cursor: pointer;
     }
     .quick-btn:hover { background: #e5e7eb; }
+    .badcase-btn {
+      background: #fffbeb;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .badcase-btn:hover { background: #fef3c7; }
     .input-row { display: flex; gap: 8px; }
     input {
       flex: 1;
@@ -273,6 +288,32 @@
       border-radius: 4px;
       margin-bottom: 6px;
     }
+    .audit-card {
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-top: 12px;
+      background: #f8fafc;
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.6;
+    }
+    .audit-title {
+      font-weight: 700;
+      color: #1e293b;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .audit-list {
+      padding-left: 16px;
+    }
+    .audit-locked {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      color: #166534;
+    }
   </style>
 </head>
 <body>
@@ -290,10 +331,18 @@
         <div class="msg msg-system" id="welcomeMsg">你好！请问哪天、什么时段方便安排 45 分钟面试？</div>
       </div>
 
+      <div class="quick-group-label">常规场景快捷测试：</div>
       <div class="quick-btns">
-        <button class="quick-btn" id="qBtn1">测试：除了3到4点都可以</button>
-        <button class="quick-btn" id="qBtn2">测试：周六双休拦截</button>
-        <button class="quick-btn" id="qBtn3">测试：3点半以后</button>
+        <button class="quick-btn" id="qBtn1">周四下午3点半以后可以</button>
+        <button class="quick-btn" id="qBtn2">未来几天下午4点以后都行</button>
+      </div>
+
+      <div class="quick-group-label">一键复现 Bad Case（边界与消歧验证）：</div>
+      <div class="quick-btns">
+        <button class="badcase-btn" id="bcBtn1">排除语义：我下周二下午除了3到4点都可以</button>
+        <button class="badcase-btn" id="bcBtn2">双休拦截：周六下午3点方便</button>
+        <button class="badcase-btn" id="bcBtn3">无前缀消歧：下午5点可以</button>
+        <button class="badcase-btn" id="bcBtn4">禁约拦截：早上9点方便</button>
       </div>
 
       <div class="input-row">
@@ -344,6 +393,14 @@
       </div>
 
       <button class="primary-btn" id="confirmBtn" disabled>确认锁定日程（HR 终审）</button>
+
+      <div class="audit-card" id="auditCard">
+        <div class="audit-title">
+          <span>📋 排期决策依据与审计留痕</span>
+          <span id="auditTag" style="font-weight:500;color:#64748b;">待匹配</span>
+        </div>
+        <div id="auditBody">尚未产生候选匹配记录。发送候选人时间回复或点击左侧“一键复现 Bad Case”按钮查看判定依据。</div>
+      </div>
     </section>
   </div>
 
@@ -357,9 +414,14 @@
     const candidateTypeSelect = document.getElementById("candidateType");
     const roundSelect = document.getElementById("roundSelect");
     const interviewerSelect = document.getElementById("interviewerSelect");
+    const auditCard = document.getElementById("auditCard");
+    const auditTag = document.getElementById("auditTag");
+    const auditBody = document.getElementById("auditBody");
 
     const baseDate = new Date();
     const weekNames = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    let pendingMatch = null;
+    const auditLogs = [];
 
     function buildSevenDays() {
       const days = [];
@@ -425,6 +487,28 @@
       const h = String(Math.floor(mins / 60)).padStart(2, "0");
       const m = String(mins % 60).padStart(2, "0");
       return h + ":" + m;
+    }
+    function nowClock() {
+      const d = new Date();
+      return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ":" + String(d.getSeconds()).padStart(2, "0");
+    }
+
+    function renderAuditPanel(decisionText, reasons, isLocked) {
+      auditCard.className = isLocked ? "audit-card audit-locked" : "audit-card";
+      auditTag.textContent = isLocked ? "已终审锁定" : "辅助决策依据";
+      let itemsHtml = reasons.map(function(r) { return "<li>" + r + "</li>"; }).join("");
+      let historyHtml = "";
+      if (auditLogs.length > 0) {
+        historyHtml =
+          "<div style='margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;'>" +
+          "<strong>已锁定审计流水（" + auditLogs.length + " 条）：</strong><ul class='audit-list'>" +
+          auditLogs.map(function(log) { return "<li>" + log + "</li>"; }).join("") +
+          "</ul></div>";
+      }
+      auditBody.innerHTML =
+        "<div><strong>当前结论：</strong>" + decisionText + "</div>" +
+        "<ul class='audit-list' style='margin-top:4px;'>" + itemsHtml + "</ul>" +
+        historyHtml;
     }
 
     function initDayTabs() {
@@ -628,7 +712,6 @@
       return null;
     }
 
-    // 返回 { recognized, ranges: [{start, end}], desc, isEarlyOnly }
     function parseNaturalTime(rawText) {
       const text = rawText.replace(/：/g, ":").replace(/\s+/g, "");
       const isDawn = text.indexOf("凌晨") !== -1;
@@ -660,7 +743,8 @@
           recognized: true,
           ranges: ranges,
           desc: "排除 " + toTimeStr(exStart) + "–" + toTimeStr(exEnd) + " 后全天可约",
-          isEarlyOnly: false
+          isEarlyOnly: false,
+          ruleNote: "命中反向排除语义，剔除 " + toTimeStr(exStart) + "–" + toTimeStr(exEnd) + " 后保留其余可约窗口"
         };
       }
 
@@ -679,7 +763,8 @@
           recognized: true,
           ranges: [{ start: start, end: end }],
           desc: toTimeStr(start) + "–" + toTimeStr(end),
-          isEarlyOnly: isEarlyOnly
+          isEarlyOnly: isEarlyOnly,
+          ruleNote: isAfterwards ? "检测到“以后/之后/往后”，结束时间延伸至当日上限 " + toTimeStr(dayMaxMins) : "按明确起止区间 " + toTimeStr(start) + "–" + toTimeStr(end) + " 匹配"
         };
       }
 
@@ -698,7 +783,8 @@
             recognized: true,
             ranges: [{ start: start, end: dayMaxMins }],
             desc: toTimeStr(start) + "–" + toTimeStr(dayMaxMins) + "（“以后”延伸至当日上限）",
-            isEarlyOnly: false
+            isEarlyOnly: false,
+            ruleNote: "检测到“以后/之后/往后”，从 " + toTimeStr(start) + " 延伸至当日上限 " + toTimeStr(dayMaxMins)
           };
         }
         const end = start + 45;
@@ -707,18 +793,19 @@
           recognized: true,
           ranges: [{ start: start, end: end }],
           desc: toTimeStr(start) + " 起（需连续 45 分钟）",
-          isEarlyOnly: isEarlyOnly
+          isEarlyOnly: isEarlyOnly,
+          ruleNote: "单时间点按连续 45 分钟时长校验（" + toTimeStr(start) + "–" + toTimeStr(end) + "）"
         };
       }
 
       if (isMorning) {
-        return { recognized: true, ranges: [{ start: toMins("09:00"), end: toMins("12:00") }], desc: "上午时段", isEarlyOnly: false };
+        return { recognized: true, ranges: [{ start: toMins("09:00"), end: toMins("12:00") }], desc: "上午时段", isEarlyOnly: false, ruleNote: "识别为上午泛化时段，需结合 11:00 可约起点校验" };
       }
       if (isAfternoon) {
-        return { recognized: true, ranges: [{ start: toMins("13:00"), end: dayMaxMins }], desc: "下午时段（13:00–" + toTimeStr(dayMaxMins) + "）", isEarlyOnly: false };
+        return { recognized: true, ranges: [{ start: toMins("13:00"), end: dayMaxMins }], desc: "下午时段（13:00–" + toTimeStr(dayMaxMins) + "）", isEarlyOnly: false, ruleNote: "识别为下午泛化时段（13:00 至当日上限）" };
       }
       if (isEvening) {
-        return { recognized: true, ranges: [{ start: toMins("19:00"), end: toMins("21:00") }], desc: "晚间时段", isEarlyOnly: false };
+        return { recognized: true, ranges: [{ start: toMins("19:00"), end: toMins("21:00") }], desc: "晚间时段", isEarlyOnly: false, ruleNote: "识别为晚间泛化时段（19:00–21:00）" };
       }
 
       return { recognized: false };
@@ -765,6 +852,7 @@
       if (!text) return;
       appendMsg(text, "candidate");
       msgInput.value = "";
+      pendingMatch = null;
       confirmBtn.textContent = "确认锁定日程（HR 终审）";
 
       const targetDays = parseTargetDays(text);
@@ -780,6 +868,10 @@
           '<div class="alert-box"><div class="parse-tag">解析结果：未提取到明确时间</div><br/>' +
           '<strong>🤔 触发模糊拒识兜底：</strong>请引导候选人提供一周内工作日的具体日期与时间。</div>';
         confirmBtn.disabled = true;
+        renderAuditPanel("未生成可用档期（待补充时间）", [
+          "未从候选人回复中提取到日期或起止时间，触发低置信度拒识兜底",
+          "对外保持礼貌追问，禁用终审锁定按钮防止误排"
+        ], false);
         appendMsg("您好，麻烦您提供一下这一周内工作日具体方便的日子和起止时间，我来为您核对。", "system");
         return;
       }
@@ -790,6 +882,10 @@
           '<div class="alert-box"><div class="parse-tag">识别时段：' + sevenDays[targetDays[0]].fullLabel + " " + parsed.desc + '</div><br/>' +
           '<strong>⚠️ 无可用交集（对内原因：周六日双休不排期）：</strong>建议引导候选人改约工作日。</div>';
         confirmBtn.disabled = true;
+        renderAuditPanel("拦截周六日双休排期", [
+          "目标日期 " + sevenDays[targetDays[0]].fullLabel + " 属于双休日，默认不排常规面试",
+          "对外话术脱敏为“暂无匹配时间”并引导改约工作日，对内标明双休原因"
+        ], false);
         appendMsg("您好，该时段暂无匹配时间，麻烦您再提供几个工作日方便的时间段，我来为您协调。", "system");
         return;
       }
@@ -800,6 +896,10 @@
           '<div class="alert-box"><div class="parse-tag">识别时段：' + sevenDays[currentDayIndex].fullLabel + " " + parsed.desc + '</div><br/>' +
           '<strong>⚠️ 无匹配时间（对内原因：早于 11:00 可约起点）：</strong>建议引导候选人提供 11:00 之后的时段。</div>';
         confirmBtn.disabled = true;
+        renderAuditPanel("命中 11:00 前禁约规则", [
+          parsed.ruleNote,
+          "候选人可用时段未满足 11:00 之后连续 45 分钟，对外不暴露内部禁约规则"
+        ], false);
         appendMsg("您好，该时段暂无匹配时间，麻烦您再提供几个其他方便的时间段，我来为您协调。", "system");
         return;
       }
@@ -827,31 +927,69 @@
           '<div class="alert-box"><div class="parse-tag">识别时段：' + sevenDays[currentDayIndex].fullLabel + " " + parsed.desc + '</div><br/>' +
           '<strong>⚠️ 无可用交集：</strong>该时段与【' + interviewer + '】的忙碌/用餐时段冲突（或不足 45 分钟），建议 HR 引导扩大时间范围或改约其他工作日。</div>';
         confirmBtn.disabled = true;
+        renderAuditPanel("无可用交集（冲突或时长不足 45 分钟）", [
+          parsed.ruleNote,
+          "与【" + interviewer + "】的忙碌/用餐时段或 7 天窗口规则无满足连续 45 分钟的交集",
+          "对外统一脱敏为“面试官已有重要会议安排”"
+        ], false);
         appendMsg("您好，该时段面试官已有重要会议安排，麻烦您再提供几个其他方便的时间段，我来为您重新匹配。", "system");
       } else {
         const best = allMatches[0];
         selectDay(best.dayIdx);
+        pendingMatch = {
+          range: best.range,
+          roundNum: roundNum,
+          totalRounds: totalRounds,
+          interviewer: interviewer,
+          isPref: best.isPref,
+          ruleNote: parsed.ruleNote
+        };
         statusBadge.innerHTML = '当前状态：<strong style="color:#2563eb;">待 HR 确认</strong>';
         matchResult.innerHTML =
           '<div class="match-box"><div class="parse-tag">识别时段：' + best.dayLabel + " " + parsed.desc + '</div><br/>' +
           '<strong>✅ 最佳推荐时段：</strong>' + best.range + (best.isPref ? "（★ 命中偏好）" : "") + '<br/>' +
           '<span style="font-size:12px;">轮次：第 ' + roundNum + '/' + totalRounds + ' 面 · 面试官：' + interviewer + ' · 窗口：7 天内工作日</span></div>';
         confirmBtn.disabled = false;
+        renderAuditPanel("推荐候选时段：" + best.range, [
+          parsed.ruleNote,
+          "满足连续 45 分钟时长与工作日排期规则，交集共 " + allMatches.length + " 组" + (best.isPref ? "，已优先命中面试官 ★ 偏好时段" : ""),
+          "待 HR 点击“确认锁定日程（HR 终审）”完成最终锁定"
+        ], false);
         appendMsg("您好，已为您协调【第 " + roundNum + " 轮面试】候选时段（" + best.range + "），确认后将为您发送正式日程邀请。", "system");
       }
     }
 
     confirmBtn.addEventListener("click", function() {
       const roundNum = roundSelect.value;
+      const info = pendingMatch || {
+        range: sevenDays[currentDayIndex].fullLabel + " 当前选定档期",
+        roundNum: roundNum,
+        totalRounds: flowConfig[candidateTypeSelect.value].totalRounds,
+        interviewer: interviewerSelect.value,
+        isPref: false,
+        ruleNote: "按当前工作台配置锁定"
+      };
+      const logEntry = "[" + nowClock() + "] 第 " + info.roundNum + "/" + info.totalRounds + " 面 · " +
+        info.interviewer + " · " + info.range + (info.isPref ? "（★ 偏好）" : "");
+      auditLogs.unshift(logEntry);
+
       statusBadge.innerHTML = '当前状态：<strong style="color:#059669;">已确认（日程已锁定）</strong>';
       confirmBtn.disabled = true;
       confirmBtn.textContent = "已锁定日程 ✓";
+      renderAuditPanel("已由 HR 终审锁定：" + info.range, [
+        info.ruleNote,
+        "面试官：" + info.interviewer + "（内部第 " + info.roundNum + "/" + info.totalRounds + " 面，对外仅同步第 " + info.roundNum + " 轮）"
+      ], true);
       appendMsg("您好，【第 " + roundNum + " 轮面试】时间已确认锁定，正式日程邀请已发送，请留意查收。", "system");
     });
 
-    document.getElementById("qBtn1").addEventListener("click", function() { fillAndSend("我下周二除了下午3到4点都可以"); });
-    document.getElementById("qBtn2").addEventListener("click", function() { fillAndSend("周六下午3点方便"); });
-    document.getElementById("qBtn3").addEventListener("click", function() { fillAndSend("周四下午3点半以后可以"); });
+    document.getElementById("qBtn1").addEventListener("click", function() { fillAndSend("周四下午3点半以后可以"); });
+    document.getElementById("qBtn2").addEventListener("click", function() { fillAndSend("未来几天下午4点以后都行"); });
+
+    document.getElementById("bcBtn1").addEventListener("click", function() { fillAndSend("我下周二下午除了3到4点都可以"); });
+    document.getElementById("bcBtn2").addEventListener("click", function() { fillAndSend("周六下午3点方便"); });
+    document.getElementById("bcBtn3").addEventListener("click", function() { fillAndSend("下午5点可以"); });
+    document.getElementById("bcBtn4").addEventListener("click", function() { fillAndSend("早上9点方便"); });
 
     sendBtn.addEventListener("click", handleSend);
     msgInput.addEventListener("keydown", function(e) { if (e.key === "Enter") handleSend(); });
