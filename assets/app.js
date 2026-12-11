@@ -435,6 +435,23 @@ function parseNaturalTime(rawText) {
   return { recognized: false, targetDays: targetDays };
 }
 
+function extractJsonObject(rawContent) {
+  const cleaned = String(rawContent || "")
+    .replace(/```json/gi, "")
+    .replace(/```/g, "")
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch (e) {
+    const startIdx = cleaned.indexOf("{");
+    const endIdx = cleaned.lastIndexOf("}");
+    if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+      return JSON.parse(cleaned.slice(startIdx, endIdx + 1));
+    }
+    throw e;
+  }
+}
+
 async function parseWithKimi(apiKey, rawText) {
   const maxHour = flowConfig[candidateTypeSelect.value].maxHour;
   const calendarHint = sevenDays
@@ -444,7 +461,7 @@ async function parseWithKimi(apiKey, rawText) {
     .join("；");
 
   const systemPrompt = [
-    "你是招聘排期助手的结构化时间槽抽取器。请严格只输出合法 JSON 对象，不要包含 Markdown 代码块或任何解释文字。",
+    "你是招聘排期助手的结构化时间槽抽取器。请严格只输出合法 JSON 对象，不要包含 Markdown 代码块或多余解释。",
     "当前 7 天窗口映射：" + calendarHint + "。",
     "当日业务可约时间范围：11:00（660分钟）至 " + maxHour + ":00（" + (maxHour * 60) + "分钟）。",
     "输出 JSON Schema：",
@@ -472,8 +489,7 @@ async function parseWithKimi(apiKey, rawText) {
     },
     body: JSON.stringify({
       model: "kimi-k3.1-pro",
-      temperature: 0.2,
-      response_format: { type: "json_object" },
+      temperature: 1,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: rawText }
@@ -489,8 +505,7 @@ async function parseWithKimi(apiKey, rawText) {
   const content = data.choices && data.choices[0] && data.choices[0].message
     ? data.choices[0].message.content
     : "";
-  const cleaned = content.replace(/```json/gi, "").replace(/```/g, "").trim();
-  const obj = JSON.parse(cleaned);
+  const obj = extractJsonObject(content);
 
   if (typeof obj.recognized !== "boolean") {
     throw new Error("缺少 recognized 字段");
@@ -606,7 +621,7 @@ async function handleSend() {
     statusBadge.innerHTML = '当前状态：<strong style="color:#d97706;">待补充具体时间</strong>';
     matchResult.innerHTML =
       '<div class="alert-box"><div class="parse-tag">解析结果：未提取到明确时间</div><br/>' +
-      '<strong>🤔 触发模糊拒识兜底：</strong>请引导候选人提供一周内工作日的具体日期与时间。</div>';
+      '<strong>🤔 触发模糊拒识兜底：</strong>请引导候选人提供一周内工作日具体日期与时间。</div>';
     confirmBtn.disabled = true;
     renderAuditPanel("未生成可用档期（待补充时间）", [
       parsed.ruleNote || "未从候选人回复中提取到有效时间槽，触发低置信度拒识兜底",
