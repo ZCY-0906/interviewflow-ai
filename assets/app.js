@@ -313,10 +313,76 @@ function renderTimeline() {
   }
 }
 
-function parseTargetDays(text) {
-  if (text.indexOf("今天") !== -1) return [0];
-  if (text.indexOf("明天") !== -1 || text.indexOf("明儿") !== -1) return [Math.min(1, 6)];
-  if (text.indexOf("后天") !== -1) return [Math.min(2, 6)];
+function analyzeTargetDays(text) {
+  const pastKeywords = ["昨天", "前天", "昨儿", "前儿", "上周", "上个月", "上月", "去年"];
+  for (let p = 0; p < pastKeywords.length; p++) {
+    if (text.indexOf(pastKeywords[p]) !== -1) {
+      return {
+        status: "past_date",
+        indices: null,
+        note: "检测到过去日期表达（" + pastKeywords[p] + "），不属于未来 7 天邀约窗口"
+      };
+    }
+  }
+
+  const outOfWindowKeywords = ["下个月", "下月", "下下周", "明年初", "明年", "几周后", "两周后"];
+  for (let o = 0; o < outOfWindowKeywords.length; o++) {
+    if (text.indexOf(outOfWindowKeywords[o]) !== -1) {
+      return {
+        status: "out_of_window",
+        indices: null,
+        note: "检测到超出当前 7 天邀约窗口的日期表达（" + outOfWindowKeywords[o] + "）"
+      };
+    }
+  }
+
+  const explicitDateMatch = text.match(/(\d{1,2})月(\d{1,2})[日号]?|(\d{1,2})[日号]/);
+  if (explicitDateMatch) {
+    let targetMonth = null;
+    let targetDay = null;
+    if (explicitDateMatch[1] && explicitDateMatch[2]) {
+      targetMonth = Number(explicitDateMatch[1]);
+      targetDay = Number(explicitDateMatch[2]);
+    } else if (explicitDateMatch[3]) {
+      targetDay = Number(explicitDateMatch[3]);
+      targetMonth = baseDate.getMonth() + 1;
+    }
+
+    for (let i = 0; i < sevenDays.length; i++) {
+      const d = new Date(baseDate);
+      d.setDate(baseDate.getDate() + i);
+      const m = d.getMonth() + 1;
+      const dayNum = d.getDate();
+      if (dayNum === targetDay && (targetMonth === null || m === targetMonth)) {
+        return {
+          status: "in_window",
+          indices: [i],
+          note: "显式日期映射到 7 天窗口内 " + sevenDays[i].fullLabel
+        };
+      }
+    }
+
+    const candDate = new Date(baseDate.getFullYear(), (targetMonth || (baseDate.getMonth() + 1)) - 1, targetDay);
+    const todayStart = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+    const isPast = candDate < todayStart;
+    return {
+      status: isPast ? "past_date" : "out_of_window",
+      indices: null,
+      note: isPast
+        ? "显式日期早于当前基准日，属于过去日期"
+        : "显式日期超出当前 7 天邀约窗口（" + sevenDays[0].fullLabel + " 至 " + sevenDays[6].fullLabel + "）"
+    };
+  }
+
+  if (text.indexOf("今天") !== -1 || text.indexOf("今儿") !== -1) {
+    return { status: "in_window", indices: [0], note: "定位今天（窗口第 0 天）" };
+  }
+  if (text.indexOf("明天") !== -1 || text.indexOf("明儿") !== -1) {
+    return { status: "in_window", indices: [Math.min(1, 6)], note: "定位明天（窗口第 1 天）" };
+  }
+  if (text.indexOf("后天") !== -1) {
+    return { status: "in_window", indices: [Math.min(2, 6)], note: "定位后天（窗口第 2 天）" };
+  }
 
   const wkList = ["周日", "周天", "周一", "周二", "周三", "周四", "周五", "周六"];
   for (let i = 0; i < wkList.length; i++) {
@@ -325,10 +391,13 @@ function parseTargetDays(text) {
       const found = sevenDays.find(function (d) {
         return d.fullLabel.indexOf(kw) === 0 || (kw === "周天" && d.weekday === "周日");
       });
-      if (found) return [found.index];
+      if (found) {
+        return { status: "in_window", indices: [found.index], note: "映射星期至 " + found.fullLabel };
+      }
     }
   }
-  return null;
+
+  return { status: "unspecified", indices: null, note: "未指定具体日期" };
 }
 
 function parseNaturalTime(rawText) {
@@ -342,7 +411,8 @@ function parseNaturalTime(rawText) {
                       (text.indexOf("不行") !== -1) || (text.indexOf("没空") !== -1) || (text.indexOf("有事") !== -1);
   const dayMinMins = toMins("11:00");
   const dayMaxMins = toMins(String(flowConfig[candidateTypeSelect.value].maxHour).padStart(2, "0") + ":00");
-  const targetDays = parseTargetDays(text);
+  const dayInfo = analyzeTargetDays(text);
+  const targetDays = dayInfo.indices;
 
   function normalizeHour(h) {
     if (isDawn) return h;
@@ -361,6 +431,8 @@ function parseNaturalTime(rawText) {
     }
     return {
       recognized: true,
+      dateStatus: dayInfo.status,
+      dateNote: dayInfo.note,
       targetDays: targetDays,
       ranges: ranges,
       desc: "排除 " + toTimeStr(exStart) + "–" + toTimeStr(exEnd) + " 后全天可约",
@@ -382,6 +454,8 @@ function parseNaturalTime(rawText) {
     const isEarlyOnly = end <= dayMinMins || (start < dayMinMins && end - dayMinMins < 45);
     return {
       recognized: true,
+      dateStatus: dayInfo.status,
+      dateNote: dayInfo.note,
       targetDays: targetDays,
       ranges: [{ start: start, end: end }],
       desc: toTimeStr(start) + "–" + toTimeStr(end),
@@ -403,6 +477,8 @@ function parseNaturalTime(rawText) {
     if (isAfterwards) {
       return {
         recognized: true,
+        dateStatus: dayInfo.status,
+        dateNote: dayInfo.note,
         targetDays: targetDays,
         ranges: [{ start: start, end: dayMaxMins }],
         desc: toTimeStr(start) + "–" + toTimeStr(dayMaxMins) + "（延伸至当日上限）",
@@ -414,6 +490,8 @@ function parseNaturalTime(rawText) {
     const isEarlyOnly = end <= dayMinMins || (start < dayMinMins && end - dayMinMins < 45);
     return {
       recognized: true,
+      dateStatus: dayInfo.status,
+      dateNote: dayInfo.note,
       targetDays: targetDays,
       ranges: [{ start: start, end: end }],
       desc: toTimeStr(start) + " 起（需连续 45 分钟）",
@@ -423,16 +501,16 @@ function parseNaturalTime(rawText) {
   }
 
   if (isMorning) {
-    return { recognized: true, targetDays: targetDays, ranges: [{ start: toMins("09:00"), end: toMins("12:00") }], desc: "上午时段", isEarlyOnly: false, ruleNote: "[纯规则基线] 识别为上午泛化时段" };
+    return { recognized: true, dateStatus: dayInfo.status, dateNote: dayInfo.note, targetDays: targetDays, ranges: [{ start: toMins("09:00"), end: toMins("12:00") }], desc: "上午时段", isEarlyOnly: false, ruleNote: "[纯规则基线] 识别为上午泛化时段" };
   }
   if (isAfternoon) {
-    return { recognized: true, targetDays: targetDays, ranges: [{ start: toMins("13:00"), end: dayMaxMins }], desc: "下午时段（13:00–" + toTimeStr(dayMaxMins) + "）", isEarlyOnly: false, ruleNote: "[纯规则基线] 识别为下午泛化时段" };
+    return { recognized: true, dateStatus: dayInfo.status, dateNote: dayInfo.note, targetDays: targetDays, ranges: [{ start: toMins("13:00"), end: dayMaxMins }], desc: "下午时段（13:00–" + toTimeStr(dayMaxMins) + "）", isEarlyOnly: false, ruleNote: "[纯规则基线] 识别为下午泛化时段" };
   }
   if (isEvening) {
-    return { recognized: true, targetDays: targetDays, ranges: [{ start: toMins("19:00"), end: toMins("21:00") }], desc: "晚间时段", isEarlyOnly: false, ruleNote: "[纯规则基线] 识别为晚间泛化时段" };
+    return { recognized: true, dateStatus: dayInfo.status, dateNote: dayInfo.note, targetDays: targetDays, ranges: [{ start: toMins("19:00"), end: toMins("21:00") }], desc: "晚间时段", isEarlyOnly: false, ruleNote: "[纯规则基线] 识别为晚间泛化时段" };
   }
 
-  return { recognized: false, targetDays: targetDays };
+  return { recognized: false, dateStatus: dayInfo.status, dateNote: dayInfo.note, targetDays: targetDays };
 }
 
 function extractJsonObject(rawContent) {
@@ -467,6 +545,8 @@ async function parseWithKimi(apiKey, rawText) {
     "输出 JSON Schema：",
     "{",
     '  "recognized": boolean,',
+    '  "date_status": "in_window" | "past_date" | "out_of_window" | "unspecified",',
+    '  "date_note": string,',
     '  "target_day_indices": number[] | null,',
     '  "mode": "include" | "exclude" | "afterwards" | "ambiguous",',
     '  "ranges": [{"start_mins": number, "end_mins": number}],',
@@ -475,10 +555,14 @@ async function parseWithKimi(apiKey, rawText) {
     "}",
     "抽取规则：",
     "1. start_mins 与 end_mins 统一为从 00:00 起算的分钟数（例如 13:00=780，15:30=930，18:00=1080）。",
-    "2. 若 candidate 未指定具体星期/日期，target_day_indices 设为 null；若提到多天（如周四或周五），填入对应的 index 数组。",
+    "2. 日期状态判定：",
+    "   - 若明确提到昨天、前天、上周、上个月等过去日期，date_status 设为 \"past_date\"，target_day_indices 设为 null；",
+    "   - 若明确提到下个月、跨出当前 7 天窗口的日期，date_status 设为 \"out_of_window\"，target_day_indices 设为 null；",
+    "   - 若落在当前 7 天窗口内，date_status 设为 \"in_window\"，并填入对应 index 数组；",
+    "   - 若未提及具体日期，date_status 设为 \"unspecified\"，target_day_indices 设为 null。",
     "3. 若出现“除了X点都可以”等反向排除语义，mode 设为 exclude，ranges 直接输出排除该时段后当日剩余的可约区间。",
     "4. 职场口语消歧：“吃过午饭后”按 13:00 起算；无前缀的 1~7 点默认按下午 13:00~19:00 理解；明确说“早上9点”按 09:00（540）输出，交给下游规则拦截。",
-    "5. 若候选人完全没给时间（如“随时都行”、“下个月再说”），recognized 设为 false。"
+    "5. 若候选人完全没给时间（如“随时都行”、“晚点回复你”），recognized 设为 false。"
   ].join("\n");
 
   const res = await fetch("https://api.moonshot.cn/v1/chat/completions", {
@@ -525,6 +609,20 @@ async function parseWithKimi(apiKey, rawText) {
     ? obj.target_day_indices.filter(function (idx) { return Number.isInteger(idx) && idx >= 0 && idx <= 6; })
     : null;
 
+  const fallbackDayInfo = analyzeTargetDays(rawText);
+  const allowedStatuses = ["in_window", "past_date", "out_of_window", "unspecified"];
+  let dateStatus = allowedStatuses.indexOf(obj.date_status) !== -1
+    ? obj.date_status
+    : fallbackDayInfo.status;
+
+  if (fallbackDayInfo.status === "past_date" || fallbackDayInfo.status === "out_of_window") {
+    dateStatus = fallbackDayInfo.status;
+  }
+
+  const finalTargetDays = (dateStatus === "in_window" && validDays && validDays.length > 0)
+    ? validDays
+    : (dateStatus === "in_window" ? fallbackDayInfo.indices : null);
+
   const isEarlyOnly =
     obj.mode !== "exclude" &&
     validRanges.length > 0 &&
@@ -534,7 +632,9 @@ async function parseWithKimi(apiKey, rawText) {
 
   return {
     recognized: obj.recognized,
-    targetDays: (validDays && validDays.length > 0) ? validDays : null,
+    dateStatus: dateStatus,
+    dateNote: obj.date_note || fallbackDayInfo.note,
+    targetDays: finalTargetDays,
     ranges: validRanges,
     desc: obj.desc || "Kimi 提取时段",
     isEarlyOnly: isEarlyOnly,
@@ -615,6 +715,36 @@ async function handleSend() {
   const targetDays = parsed.targetDays;
   if (targetDays && targetDays.length === 1) {
     selectDay(targetDays[0]);
+  }
+
+  if (parsed.dateStatus === "past_date") {
+    statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间（已过期日期）</strong>';
+    matchResult.innerHTML =
+      '<div class="alert-box"><div class="parse-tag">识别时段：' + (parsed.desc || "历史日期") + '</div><br/>' +
+      '<strong>⚠️ 拦截过去日期（对内原因：早于当前邀约窗口）：</strong>规则护栏已阻断，不降级匹配当前档期。</div>';
+    confirmBtn.disabled = true;
+    renderAuditPanel("规则护栏拦截过去日期", [
+      parsed.ruleNote,
+      parsed.dateNote || "候选人提及的日期早于当前基准日，禁止在当前窗口内自动误排",
+      "对外引导提供未来 7 天内的工作日时间段"
+    ], false);
+    appendMsg("您好，您提到的日期已过，麻烦您提供一下未来 7 天内工作日具体方便的时间段，我来为您重新核对。", "system");
+    return;
+  }
+
+  if (parsed.dateStatus === "out_of_window") {
+    statusBadge.innerHTML = '当前状态：<strong style="color:#dc2626;">无匹配时间（超出 7 天邀约窗口）</strong>';
+    matchResult.innerHTML =
+      '<div class="alert-box"><div class="parse-tag">识别时段：' + (parsed.desc || "窗口外日期") + '</div><br/>' +
+      '<strong>⚠️ 拦截窗口外日期（对内原因：超出 7 天可约范围）：</strong>规则护栏已阻断，不降级匹配其他日期。</div>';
+    confirmBtn.disabled = true;
+    renderAuditPanel("规则护栏拦截超出 7 天邀约窗口的日期", [
+      parsed.ruleNote,
+      parsed.dateNote || "候选人提及的日期超出当前 7 天邀约窗口，已阻止误排",
+      "对外引导改约当前邀约窗口内的工作日时段"
+    ], false);
+    appendMsg("您好，当前可预约范围为自发起日起算 7 天内的工作日（" + sevenDays[0].fullLabel + " 至 " + sevenDays[6].fullLabel + "），该日期暂不在本轮邀约窗口内，麻烦您提供窗口内方便的时间段。", "system");
+    return;
   }
 
   if (!parsed.recognized) {
