@@ -20,12 +20,28 @@ const weekNames = ["周日", "周一", "周二", "周三", "周四", "周五", "
 let pendingMatch = null;
 const auditLogs = [];
 
+/* ===== Mock 演示模式（?mock=1）=====
+   作用：内置模型返回样例，让面试官不填 Kimi Key 也能看到完整链路。
+   边界：只模拟「模型返回的 JSON」，下游的规则护栏/匹配/审计均为真实代码。 */
+const MOCK_MODE = new URLSearchParams(window.location.search).get("mock") === "1";
+if (MOCK_MODE) {
+  const banner = document.createElement("div");
+  banner.style.cssText = "background:#ecfdf5;border-bottom:1px solid #a7f3d0;color:#065f46;padding:8px 16px;font-size:13px;";
+  banner.innerHTML = "🎭 <strong>Mock 演示模式</strong>（?mock=1）：模型响应用内置样例模拟，规则护栏、排期匹配与审计留痕均为真实代码运行，无需填写 Kimi Key。";
+  document.body.insertBefore(banner, document.body.firstChild);
+}
+
 const savedKey = sessionStorage.getItem("kimi_api_key");
 if (savedKey) {
   kimiKeyInput.value = savedKey;
 }
 
 function updateEngineBadge() {
+  if (MOCK_MODE && engineModeSelect.value === "kimi") {
+    engineStatusTag.textContent = "当前：Mock 模型 + 规则护栏（无需 Key）";
+    engineStatusTag.style.color = "#059669";
+    return;
+  }
   if (engineModeSelect.value === "kimi") {
     const hasKey = kimiKeyInput.value.trim().length > 0;
     engineStatusTag.textContent = hasKey ? "当前：Kimi + 规则护栏已就绪" : "当前：待输入 Kimi Key（未填将降级）";
@@ -530,6 +546,102 @@ function extractJsonObject(rawContent) {
   }
 }
 
+/* ===== 内置模型响应样例 =====
+   每条都是「模型可能会说的话」——注意其中有一条故意幻觉（下个月），
+   用来现场演示护栏如何把模型的臆测挡在用户看到之前。 */
+function buildMockModelContent(rawText) {
+  const t = String(rawText || "").replace(/：/g, ":").replace(/\s+/g, "");
+  const dayInfo = analyzeTargetDays(t);
+  const maxMins = flowConfig[candidateTypeSelect.value].maxHour * 60;
+  const idx = dayInfo.status === "in_window" ? dayInfo.indices : null;
+  const status = dayInfo.status;
+  const note = dayInfo.note;
+  let obj;
+
+  if (t.indexOf("除了") !== -1) {
+    // 反向排除语义：模型正确识别，输出排除后的剩余区间
+    obj = {
+      recognized: true, date_status: status, date_note: note, target_day_indices: idx,
+      mode: "exclude",
+      ranges: [{ start_mins: 660, end_mins: 900 }, { start_mins: 960, end_mins: maxMins }],
+      desc: "排除 15:00–16:00 后全天可约",
+      rule_note: "识别到反向排除语义，剔除用户明确拒绝的时段后保留其余可约区间"
+    };
+  } else if (t.indexOf("下个月") !== -1 || t.indexOf("下月") !== -1) {
+    // 【故意幻觉】模型把模糊的"下个月"臆测成明天下午，护栏会拦截并覆盖
+    obj = {
+      recognized: true, date_status: "in_window", date_note: "模型自行推断的日期",
+      target_day_indices: [1],
+      mode: "include",
+      ranges: [{ start_mins: 840, end_mins: 885 }],
+      desc: "明天 14:00 起（模型推断）",
+      rule_note: "用户说'下个月'，模型为保证有输出自行推断为明天 14:00——此条用于演示护栏拦截幻觉"
+    };
+  } else if (t.indexOf("昨天") !== -1 || t.indexOf("上周") !== -1 || t.indexOf("前天") !== -1) {
+    obj = {
+      recognized: true, date_status: "past_date", date_note: "用户提到的是过去日期",
+      target_day_indices: null, mode: "include",
+      ranges: [{ start_mins: 900, end_mins: 945 }],
+      desc: "历史日期 15:00 起", rule_note: "识别到过去日期表达"
+    };
+  } else if (t.indexOf("下下周") !== -1 || t.indexOf("两周后") !== -1 || t.indexOf("几周后") !== -1) {
+    obj = {
+      recognized: true, date_status: "out_of_window", date_note: "日期超出当前 7 天窗口",
+      target_day_indices: null, mode: "include",
+      ranges: [{ start_mins: 900, end_mins: 945 }],
+      desc: "窗口外日期 15:00 起", rule_note: "识别到超出 7 天邀约窗口的表达"
+    };
+  } else if (/随时|晚点|改天|看着安排|记不清|到时候|再说/.test(t)) {
+    // 低置信度拒识：这是模型「老实举手」的正确行为
+    obj = {
+      recognized: false, date_status: "unspecified", date_note: "用户未给出可用时间槽",
+      target_day_indices: null, mode: "ambiguous", ranges: [],
+      desc: "未提取到明确时间", rule_note: "低置信度，触发拒识兜底，不臆造时间"
+    };
+  } else if (t.indexOf("吃过午饭") !== -1 || t.indexOf("午饭后") !== -1) {
+    // 职场口语消歧：把"吃过午饭后"映射为 13:00
+    obj = {
+      recognized: true, date_status: status, date_note: note, target_day_indices: idx,
+      mode: "afterwards",
+      ranges: [{ start_mins: 780, end_mins: maxMins }],
+      desc: "13:00 起（吃过午饭后）",
+      rule_note: "将口语'吃过午饭后'消歧映射为 13:00 起算"
+    };
+  } else if (t.indexOf("早上") !== -1 || t.indexOf("上午9") !== -1) {
+    // 早间时段：模型照实抽取，规则护栏（11:00 禁约）会拦下
+    obj = {
+      recognized: true, date_status: status, date_note: note, target_day_indices: idx,
+      mode: "include",
+      ranges: [{ start_mins: 540, end_mins: 600 }],
+      desc: "09:00–10:00", rule_note: "按用户字面'早上9点'抽取为 09:00–10:00"
+    };
+  } else if (t.indexOf("周六") !== -1 || t.indexOf("周日") !== -1 || t.indexOf("周天") !== -1) {
+    obj = {
+      recognized: true, date_status: status, date_note: note, target_day_indices: idx,
+      mode: "include",
+      ranges: [{ start_mins: 900, end_mins: 945 }],
+      desc: "15:00 起（45 分钟）", rule_note: "按用户指定周末日期抽取"
+    };
+  } else {
+    // 通用兜底：用规则解析结果反包装成模型输出，保证任何输入都能演示
+    const rf = parseNaturalTime(t);
+    const ranges = (rf.ranges || []).map(function (r) {
+      return { start_mins: r.start, end_mins: r.end };
+    });
+    obj = {
+      recognized: rf.recognized !== false,
+      date_status: rf.dateStatus || status,
+      date_note: rf.dateNote || note,
+      target_day_indices: rf.targetDays || idx,
+      mode: "include",
+      ranges: ranges,
+      desc: rf.desc || "模型提取时段",
+      rule_note: "Mock 模型按通用样例返回结构化时间槽"
+    };
+  }
+  return JSON.stringify(obj);
+}
+
 async function parseWithKimi(apiKey, rawText) {
   const maxHour = flowConfig[candidateTypeSelect.value].maxHour;
   const calendarHint = sevenDays
@@ -565,30 +677,37 @@ async function parseWithKimi(apiKey, rawText) {
     "5. 若候选人完全没给时间（如“随时都行”、“晚点回复你”），recognized 设为 false。"
   ].join("\n");
 
-  const res = await fetch("https://api.moonshot.cn/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": "Bearer " + apiKey
-    },
-    body: JSON.stringify({
-      model: "kimi-k3.1-pro",
-      temperature: 1,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: rawText }
-      ]
-    })
-  });
+  let content;
+  if (MOCK_MODE) {
+    // 模拟网络往返，让「解析中」状态可见；返回内容全部来自内置样例
+    await new Promise(function (resolve) { setTimeout(resolve, 350); });
+    content = buildMockModelContent(rawText);
+  } else {
+    const res = await fetch("https://api.moonshot.cn/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + apiKey
+      },
+      body: JSON.stringify({
+        model: "kimi-k3.1-pro",
+        temperature: 1,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: rawText }
+        ]
+      })
+    });
 
-  if (!res.ok) {
-    throw new Error("HTTP " + res.status);
+    if (!res.ok) {
+      throw new Error("HTTP " + res.status);
+    }
+
+    const data = await res.json();
+    content = data.choices && data.choices[0] && data.choices[0].message
+      ? data.choices[0].message.content
+      : "";
   }
-
-  const data = await res.json();
-  const content = data.choices && data.choices[0] && data.choices[0].message
-    ? data.choices[0].message.content
-    : "";
   const obj = extractJsonObject(content);
 
   if (typeof obj.recognized !== "boolean") {
@@ -638,7 +757,7 @@ async function parseWithKimi(apiKey, rawText) {
     ranges: validRanges,
     desc: obj.desc || "Kimi 提取时段",
     isEarlyOnly: isEarlyOnly,
-    ruleNote: "[Kimi 大模型抽取 + 规则护栏] " + (obj.rule_note || "已完成结构化时间槽解析")
+    ruleNote: (MOCK_MODE ? "[Mock 模型输出 → 规则护栏实跑] " : "[Kimi 大模型抽取 + 规则护栏] ") + (obj.rule_note || "已完成结构化时间槽解析")
   };
 }
 
@@ -691,7 +810,7 @@ async function handleSend() {
   const apiKey = kimiKeyInput.value.trim();
 
   if (mode === "kimi") {
-    if (!apiKey) {
+    if (!apiKey && !MOCK_MODE) {
       parsed = parseNaturalTime(text);
       parsed.ruleNote = "[未填 Kimi Key · 自动降级纯规则] " + parsed.ruleNote;
     } else {
@@ -886,6 +1005,9 @@ candidateTypeSelect.addEventListener("change", onTypeChange);
 roundSelect.addEventListener("change", onRoundChange);
 interviewerSelect.addEventListener("change", renderTimeline);
 
+if (MOCK_MODE) {
+  engineModeSelect.value = "kimi";
+}
 updateEngineBadge();
 initDayTabs();
 initInterviewerOptions();
